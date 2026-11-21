@@ -5,8 +5,10 @@
   "scripts": {
     "ehtag": "node scripts/fetch-ehtag.mjs",
     "ehtag:force": "node scripts/fetch-ehtag.mjs --force",
-    "dev": "node scripts/fetch-ehtag.mjs && next dev",
-    "build": "node scripts/fetch-ehtag.mjs && next build",
+    "fonts": "node scripts/fetch-fonts.mjs",
+    "fonts:force": "node scripts/fetch-fonts.mjs --force",
+    "dev": "node scripts/fetch-ehtag.mjs && node scripts/fetch-fonts.mjs && next dev",
+    "build": "node scripts/fetch-ehtag.mjs && node scripts/fetch-fonts.mjs && next build",
     "start": "next start",
     "lint": "eslint"
   },

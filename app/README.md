@@ -10,7 +10,7 @@ npm run build
 npm run start
 ```
 
-`dev` and `build` refresh the EH tag dictionary before starting Next.js.
+`dev` and `build` fetch the EH tag dictionary and Source Han Sans SC rendering font (if not already present) before starting Next.js.
 
 ## Data injection
 

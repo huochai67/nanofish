@@ -8,5 +8,6 @@ eslint.config.mjs
 tsconfig.tsbuildinfo
 package-lock.json
 public/ehtag-dict.json
+public/fonts/
 .env
 .env.*

@@ -126,6 +126,9 @@ app/.next/
 # Generated EH tag dict for Next /eh page (fetched by app/scripts/fetch-ehtag.mjs)
 app/public/ehtag-dict.json
 
+# Downloaded Source Han Sans font for Next rendering (fetched by app/scripts/fetch-fonts.mjs)
+app/public/fonts/
+
 # Spyder project settings
 .spyderproject
 .spyproject
