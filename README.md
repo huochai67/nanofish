@@ -71,6 +71,14 @@ docker/          # 容器启动脚本
 /auth group enable|disable|reset [群号]
 ```
 
+### 反向搜图（`/imgsearch`）
+
+回复图片或附图后发送 `/imgsearch`，并行查询 SauceNAO 与 [soutubot.moe](https://soutubot.moe)（搜图Bot酱），结果合并后按相似度排序，经 `/imgsearch` 前端页截图回传。
+
+- SauceNAO 与 Soutubot 的分数体系不同，各自独立过滤：`imgsearch_similarity_threshold` 作用于合并结果，`imgsearch_soutubot_min_score` 只过滤 Soutubot（主结果档从 28 起）。
+- Soutubot 请求为无签名的 multipart（`file` / `factor` / `metadata_mode=display` / `top_k`），响应按 `schema_version 2.2` 解析：`results[].path_segments` 为空视为未命中，标题取 `metadata.title.japanese_or_alias` → `primary` → `romanized`（booru 无标题时回退到 `works` / `characters` 标签），作者取 `creators`，链接取 `page_url` → `chapter_url` → `source_url` → `metadata.source.url`；`partial`、上游 `warnings` 与「最佳相似度低于置信阈值（1.2 为 45，1.4 为 35）」以提示形式展示。
+- `imgsearch_soutubot_factor` 只接受 `1.2`（常规）或 `1.4`（严格）；Cloudflare 拦截（403）或返回非 JSON 时按来源报错，不影响另一来源的结果。
+
 ### Hermes Agent（`/agent`）
 
 `/agent [@profile] <消息>` 调用 Hermes Gateway 的 session API：

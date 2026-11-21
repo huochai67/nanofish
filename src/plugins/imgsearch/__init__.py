@@ -1,10 +1,6 @@
 import asyncio
 import base64
 import io
-import mimetypes
-import re
-import time
-from dataclasses import dataclass
 from typing import Any
 
 from nonebot import logger, on_command, require
@@ -17,6 +13,14 @@ from PIL import Image, ImageOps
 from src.plugin_config import get_yaml_plugin_config
 
 from .config import Config
+from .models import (
+    SearchResult,
+    SourceOutcome,
+    first_text,
+    image_filename,
+    number_value,
+)
+from .soutubot import SoutubotClient
 
 require("acl")
 require("app")
@@ -31,7 +35,6 @@ from ..acl import (
 )
 from ..app import app_imgsearch_image_cq
 from ..utils import (
-    CloudScraperClient,
     HttpRequestError,
     finish_processing_reply,
     get_first_image,
@@ -59,42 +62,8 @@ imgsearch = on_command(
     permission=require_command("imgsearch"),
 )
 
-
-@dataclass(frozen=True, slots=True)
-class SearchResult:
-    source: str
-    similarity: float | None
-    title: str
-    author: str
-    url: str
-    thumbnail: str
-
-
-def _text(value: Any) -> str:
-    return value.strip() if isinstance(value, str) else ""
-
-
-def _first_text(data: dict[str, Any], *keys: str) -> str:
-    for key in keys:
-        value = data.get(key)
-        if isinstance(value, list):
-            value = next((item for item in value if isinstance(item, str)), None)
-        text = _text(value)
-        if text:
-            return text
-    return ""
-
-
-def _number(value: Any) -> float | None:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _image_filename(content_type: str) -> str:
-    extension = mimetypes.guess_extension(content_type) or ".jpg"
-    return f"image{extension}"
+_PREVIEW_MAX_SIDE = 384
+_PREVIEW_MAX_PIXELS = 64_000_000
 
 
 def _preview_data_url(image: bytes) -> str:
@@ -122,40 +91,6 @@ def _preview_data_url(image: bytes) -> str:
     return f"data:image/jpeg;base64,{encoded}"
 
 
-def _soutubot_api_key(m: int, user_agent: str) -> str:
-    timestamp = int(time.time())
-    value = timestamp**2 + len(user_agent) ** 2 + m
-    return base64.b64encode(str(value).encode()).decode().rstrip("=")[::-1]
-
-
-_SOUTUBOT_HOSTS = {
-    "nhentai": "nhentai.net",
-    "ehentai": "e-hentai.org",
-    "panda": "panda.chaika.moe",
-}
-_SOUTUBOT_USER_AGENT = (
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-)
-_HTTP_UNAUTHORIZED = 401
-_HTTP_FORBIDDEN = 403
-_PREVIEW_MAX_SIDE = 384
-_PREVIEW_MAX_PIXELS = 64_000_000
-
-
-def _soutubot_result_url(data: dict[str, Any]) -> str:
-    direct_url = _first_text(data, "url", "source_url", "link", "ext_urls")
-    if direct_url:
-        return direct_url
-
-    page_path = _text(data.get("pagePath"))
-    source = _text(data.get("source")).lower()
-    host = _SOUTUBOT_HOSTS.get(source)
-    if host and page_path.startswith("/"):
-        return f"https://{host}{page_path}"
-    return ""
-
-
 async def _resolve_image_url(bot: Bot, event: MessageEvent) -> str | None:
     direct = get_first_image(event.original_message)
     if direct:
@@ -181,54 +116,10 @@ async def _download_image(url: str) -> tuple[bytes, str]:
     return response.content, content_type
 
 
-class ImageSearchClient:
-    def __init__(self) -> None:
-        self._soutubot_m: int | None = None
-        self._soutubot_client = CloudScraperClient(
-            proxy=config.proxy,
-            headers={"user-agent": _SOUTUBOT_USER_AGENT},
-            debug_name="Soutubot",
-        )
+class SauceNaoClient:
+    """SauceNAO reverse image search (independent score scale, 0-100)."""
 
-    async def _refresh_soutubot_cache(self) -> None:
-        try:
-            response = await self._soutubot_client.get(
-                "https://soutubot.moe/",
-                timeout=config.imgsearch_timeout,
-            )
-        except HttpRequestError as e:
-            if e.status == _HTTP_FORBIDDEN:
-                raise HttpRequestError(
-                    "Soutubot 正在要求 Cloudflare 浏览器验证，暂时不可用",
-                    status=e.status,
-                ) from e
-            raise
-        match = re.search(r"m:\s*(-?\d+),", response.text)
-        if match is None or int(match.group(1)) <= 0:
-            raise HttpRequestError("Soutubot 初始化失败")
-        self._soutubot_m = int(match.group(1))
-
-    async def _soutubot_headers(self) -> dict[str, str]:
-        if self._soutubot_m is None:
-            await self._refresh_soutubot_cache()
-        if self._soutubot_m is None:
-            raise HttpRequestError("Soutubot 初始化失败")
-        user_agent = self._soutubot_client.user_agent or _SOUTUBOT_USER_AGENT
-        return {
-            "accept": "application/json, text/plain, */*",
-            "dnt": "1",
-            "origin": "https://soutubot.moe",
-            "referer": "https://soutubot.moe/",
-            "user-agent": user_agent,
-            "x-api-key": _soutubot_api_key(self._soutubot_m, user_agent),
-            "x-requested-with": "XMLHttpRequest",
-        }
-
-    async def search_saucenao(
-        self,
-        image: bytes,
-        content_type: str,
-    ) -> list[SearchResult]:
+    async def search(self, image: bytes, content_type: str) -> SourceOutcome:
         params: dict[str, str | int] = {
             "output_type": 2,
             "numres": config.imgsearch_result_limit,
@@ -239,7 +130,7 @@ class ImageSearchClient:
         response = await http_post(
             "https://saucenao.com/search.php",
             params=params,
-            files={"file": (_image_filename(content_type), image, content_type)},
+            files={"file": (image_filename(content_type), image, content_type)},
             proxy=config.proxy,
             timeout=config.imgsearch_timeout,
         )
@@ -251,15 +142,17 @@ class ImageSearchClient:
             raise HttpRequestError("SauceNAO 返回数据异常")
 
         header = payload.get("header")
-        status = _number(header.get("status")) if isinstance(header, dict) else None
+        status = (
+            number_value(header.get("status")) if isinstance(header, dict) else None
+        )
         if isinstance(header, dict) and status not in {None, 0.0}:
-            message = _first_text(header, "message") or "上游请求失败"
+            message = first_text(header, "message") or "上游请求失败"
             raise HttpRequestError(f"SauceNAO: {message}")
 
         results: list[SearchResult] = []
         raw_results = payload.get("results")
         if not isinstance(raw_results, list):
-            return results
+            return SourceOutcome()
         for raw in raw_results:
             if not isinstance(raw, dict):
                 continue
@@ -269,105 +162,51 @@ class ImageSearchClient:
                 continue
             results.append(
                 SearchResult(
-                    source=_first_text(result_data, "source") or "SauceNAO",
-                    similarity=_number(result_header.get("similarity")),
-                    title=_first_text(result_data, "title", "eng_name", "jp_name"),
-                    author=_first_text(
+                    source=first_text(result_data, "source") or "SauceNAO",
+                    similarity=number_value(result_header.get("similarity")),
+                    title=first_text(result_data, "title", "eng_name", "jp_name"),
+                    author=first_text(
                         result_data,
                         "member_name",
                         "author_name",
                         "creator",
                         "author",
                     ),
-                    url=_first_text(result_data, "ext_urls", "source_url", "url"),
-                    thumbnail=_first_text(result_header, "thumbnail"),
+                    url=first_text(result_data, "ext_urls", "source_url", "url"),
+                    thumbnail=first_text(result_header, "thumbnail"),
                 )
             )
-        return results
-
-    async def search_soutubot(
-        self,
-        image: bytes,
-        content_type: str,
-    ) -> list[SearchResult]:
-        logger.info(
-            "[Soutubot] sending search: key_configured=true proxy_configured={} "
-            "image_bytes={} content_type={}",
-            bool(config.proxy),
-            len(image),
-            content_type,
+        threshold = config.imgsearch_similarity_threshold
+        return SourceOutcome(
+            results=[
+                result
+                for result in results
+                if result.similarity is None or result.similarity >= threshold
+            ]
         )
-        try:
-            response = await self._soutubot_client.post(
-                "https://soutubot.moe/api/search",
-                data={"factor": str(config.imgsearch_soutubot_factor)},
-                files={"file": (_image_filename(content_type), image, content_type)},
-                headers=await self._soutubot_headers(),
-                timeout=config.imgsearch_timeout,
-            )
-        except HttpRequestError as e:
-            # CloudScraperClient already refreshes its Cloudflare session on 403.
-            # A 401 means the short-lived derived key may have expired.
-            if e.status != _HTTP_UNAUTHORIZED:
-                raise
-            self._soutubot_m = None
-            response = await self._soutubot_client.post(
-                "https://soutubot.moe/api/search",
-                data={"factor": str(config.imgsearch_soutubot_factor)},
-                files={"file": (_image_filename(content_type), image, content_type)},
-                headers=await self._soutubot_headers(),
-                timeout=config.imgsearch_timeout,
-            )
-        try:
-            payload = response.json()
-        except ValueError as e:
-            raise HttpRequestError("Soutubot 返回了非 JSON 响应") from e
-        raw_results: Any = payload
-        if isinstance(payload, dict):
-            raw_results = (
-                payload.get("results")
-                or payload.get("data")
-                or payload.get("result")
-                or []
-            )
-        if not isinstance(raw_results, list):
-            raise HttpRequestError("Soutubot 返回数据异常")
 
-        results: list[SearchResult] = []
-        for raw in raw_results:
-            if not isinstance(raw, dict):
-                continue
-            similarity = _number(
-                raw.get("similarity") or raw.get("score") or raw.get("confidence")
-            )
-            results.append(
-                SearchResult(
-                    source=_first_text(raw, "source", "site", "provider") or "Soutubot",
-                    similarity=similarity,
-                    title=_first_text(raw, "title", "name", "filename"),
-                    author=_first_text(raw, "author", "artist", "creator", "user"),
-                    url=_soutubot_result_url(raw),
-                    thumbnail=_first_text(
-                        raw, "previewImageUrl", "thumbnail", "imageUrl"
-                    ),
-                )
-            )
-        return results
+
+class ImageSearchClient:
+    def __init__(self) -> None:
+        self._saucenao = SauceNaoClient()
+        self._soutubot = SoutubotClient(config)
 
     async def search(
         self,
         image: bytes,
         content_type: str,
-    ) -> tuple[list[SearchResult], list[str]]:
-        tasks = [self.search_saucenao(image, content_type)]
-        source_names = ["SauceNAO"]
-        tasks.append(self.search_soutubot(image, content_type))
-        source_names.append("Soutubot")
-        responses = await asyncio.gather(*tasks, return_exceptions=True)
-
+    ) -> tuple[list[SearchResult], list[str], list[str]]:
+        responses = await asyncio.gather(
+            self._saucenao.search(image, content_type),
+            self._soutubot.search(image, content_type),
+            return_exceptions=True,
+        )
         results: list[SearchResult] = []
         errors: list[str] = []
-        for source_name, response in zip(source_names, responses, strict=True):
+        notes: list[str] = []
+        for source_name, response in zip(
+            ("SauceNAO", "Soutubot"), responses, strict=True
+        ):
             if isinstance(response, BaseException):
                 message = (
                     response.message
@@ -376,21 +215,18 @@ class ImageSearchClient:
                 )
                 errors.append(f"{source_name}: {message or type(response).__name__}")
             else:
-                results.extend(response)
-        results = [
-            result
-            for result in results
-            if result.similarity is None
-            or result.similarity >= config.imgsearch_similarity_threshold
-        ]
+                results.extend(response.results)
+                notes.extend(response.notes)
         results.sort(key=lambda item: item.similarity or -1, reverse=True)
-        return results[: config.imgsearch_result_limit], errors
+        return results[: config.imgsearch_result_limit], errors, notes
 
 
 search_client = ImageSearchClient()
 
 
-def _format_results(results: list[SearchResult], errors: list[str]) -> str:
+def _format_results(
+    results: list[SearchResult], errors: list[str], notes: list[str]
+) -> str:
     lines = ["搜图结果"]
     for index, result in enumerate(results, start=1):
         similarity = (
@@ -399,10 +235,13 @@ def _format_results(results: list[SearchResult], errors: list[str]) -> str:
         lines.append(f"{index}. [{result.source}]{similarity}")
         if result.title:
             lines.append(f"标题: {result.title}")
+        if result.detail:
+            lines.append(result.detail)
         if result.author:
             lines.append(f"作者: {result.author}")
         if result.url:
             lines.append(result.url)
+    lines.extend(notes)
     if errors:
         lines.append("失败来源: " + "；".join(errors))
     return "\n".join(lines)
@@ -412,6 +251,7 @@ def _build_payload(
     image: bytes,
     results: list[SearchResult],
     errors: list[str],
+    notes: list[str],
 ) -> dict[str, Any]:
     return {
         "image": _preview_data_url(image),
@@ -423,10 +263,12 @@ def _build_payload(
                 "author": result.author,
                 "url": result.url,
                 "thumbnail": result.thumbnail,
+                "detail": result.detail,
             }
             for result in results
         ],
         "errors": errors,
+        "notes": notes,
     }
 
 
@@ -458,8 +300,8 @@ async def handle_imgsearch(bot: Bot, event: MessageEvent) -> None:
                 quota.message or "额度不足",
             )
             return
-        results, errors = await search_client.search(image, content_type)
-        if not results and not errors:
+        results, errors, notes = await search_client.search(image, content_type)
+        if not results and not errors and not notes:
             await finish_processing_reply(
                 imgsearch,
                 processing,
@@ -469,7 +311,7 @@ async def handle_imgsearch(bot: Bot, event: MessageEvent) -> None:
             return
         try:
             result_image = await app_imgsearch_image_cq(
-                _build_payload(image, results, errors)
+                _build_payload(image, results, errors, notes)
             )
         except FinishedException:
             raise
@@ -479,7 +321,7 @@ async def handle_imgsearch(bot: Bot, event: MessageEvent) -> None:
                 imgsearch,
                 processing,
                 event,
-                _format_results(results, errors),
+                _format_results(results, errors, notes),
             )
             return
         await finish_processing_reply(imgsearch, processing, event, result_image)

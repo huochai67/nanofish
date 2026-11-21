@@ -165,6 +165,13 @@ export default function ImageSearchPage() {
 
         {loadError ? <Notice>{loadError}</Notice> : null}
 
+        {data.notes.length ? (
+          <Notice>
+            <p className="font-medium">上游提示</p>
+            <p className="mt-0.5 text-xs text-amber-800">{data.notes.join("；")}</p>
+          </Notice>
+        ) : null}
+
         {data.results.length ? (
           data.results.map((result, index) => (
             <ResultCard
@@ -260,6 +267,10 @@ function ResultCard({
               <UserRound size={12} className="text-zinc-400" />
               <span className="truncate">{result.author}</span>
             </p>
+          ) : null}
+
+          {result.detail ? (
+            <p className="-mt-1 text-xs text-zinc-400">{result.detail}</p>
           ) : null}
 
           {result.url ? (

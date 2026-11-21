@@ -1,4 +1,4 @@
-import { asRecord, optionalSafeUrl, optionalString } from "@/app/utils/data-validation";
+import { asRecord, optionalNullableString, optionalSafeUrl, optionalString } from "@/app/utils/data-validation";
 
 export interface ImageSearchResult {
   source: string;
@@ -7,12 +7,28 @@ export interface ImageSearchResult {
   author: string;
   url: string;
   thumbnail: string;
+  detail: string;
 }
 
 export interface ImageSearchData {
   image: string;
   results: ImageSearchResult[];
   errors: string[];
+  notes: string[];
+}
+
+/** Empty or absent links are valid: several upstream sources expose no detail page. */
+function optionalUrl(value: Record<string, unknown>, key: string): string | null {
+  const url = optionalSafeUrl(value, key, key === "thumbnail" || key === "image");
+  return url ?? "";
+}
+
+function optionalNotes(value: Record<string, unknown>): string[] | null {
+  const notes = value.notes;
+  if (notes === undefined) return [];
+  if (!Array.isArray(notes) || notes.length > 20) return null;
+  const parsed = notes.filter((note): note is string => typeof note === "string");
+  return parsed.length === notes.length ? parsed : null;
 }
 
 function parseSearchResult(value: unknown): ImageSearchResult | null {
@@ -22,34 +38,31 @@ function parseSearchResult(value: unknown): ImageSearchResult | null {
   const source = optionalString(result, "source");
   const title = optionalString(result, "title");
   const author = optionalString(result, "author");
-  const url = optionalSafeUrl(result, "url");
-  const thumbnail = optionalSafeUrl(result, "thumbnail", true);
-  const similarity = result.similarity;
-
-  if (
-    source === undefined ||
-    title === undefined ||
-    author === undefined ||
-    url === undefined ||
-    url === null ||
-    thumbnail === undefined ||
-    thumbnail === null
-  ) {
+  if (source === undefined || title === undefined || author === undefined) {
     return null;
   }
+
+  const url = optionalUrl(result, "url");
+  const thumbnail = optionalUrl(result, "thumbnail");
+  if (url === null || thumbnail === null) return null;
+
+  const similarity = result.similarity;
   if (similarity !== null && (typeof similarity !== "number" || !Number.isFinite(similarity) || similarity < 0 || similarity > 100)) {
     return null;
   }
 
-  return { source, title, author, url, thumbnail, similarity };
+  return { source, title, author, detail: optionalNullableString(result, "detail") ?? "", url, thumbnail, similarity };
 }
 
 export function parseImageSearchData(value: unknown): ImageSearchData | null {
   const data = asRecord(value);
-  const image = data ? optionalSafeUrl(data, "image", true) : undefined;
+  if (!data) return null;
+
+  const image = optionalUrl(data, "image");
+  const notes = optionalNotes(data);
   if (
-    !data ||
     image === null ||
+    notes === null ||
     !Array.isArray(data.results) ||
     data.results.length > 50 ||
     !Array.isArray(data.errors) ||
@@ -64,7 +77,7 @@ export function parseImageSearchData(value: unknown): ImageSearchData | null {
     return null;
   }
 
-  return { image: image ?? "", results: results as ImageSearchResult[], errors };
+  return { image, results: results as ImageSearchResult[], errors, notes };
 }
 
 export const MockImageSearchData: ImageSearchData = {
@@ -77,15 +90,18 @@ export const MockImageSearchData: ImageSearchData = {
       author: "example artist",
       url: "https://www.pixiv.net/artworks/123456789",
       thumbnail: "",
+      detail: "",
     },
     {
-      source: "Soutubot",
+      source: "NH本子",
       similarity: 86.12,
       title: "Untitled artwork",
       author: "",
-      url: "https://twitter.com/example/status/123456789",
+      url: "https://nhentai.net/g/123456/12/",
       thumbnail: "",
+      detail: "第12页",
     },
   ],
   errors: [],
+  notes: [],
 };
