@@ -107,7 +107,7 @@ export default function ImageSearchPage() {
   }
 
   return (
-    <PageShell ready={status}>
+    <PageShell ready={status} preview={data === MockImageSearchData}>
       <PageHeader
         icon={<Search size={18} />}
         accent="bg-teal-600 shadow-teal-600/25"

@@ -151,7 +151,7 @@ export default function Home() {
   }
 
   return (
-    <PageShell ready="ready">
+    <PageShell ready="ready" preview>
       <PageHeader
         icon={<Fish size={20} />}
         accent="bg-zinc-900 shadow-zinc-900/25"

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM node:22-alpine AS base
+FROM node:22-bookworm-slim AS base
 ENV NODE_USE_ENV_PROXY=1
 RUN corepack enable && corepack prepare pnpm@10 --activate
 WORKDIR /app
@@ -10,7 +10,7 @@ FROM base AS deps
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 
-FROM node:22-alpine AS fonts
+FROM node:22-bookworm-slim AS fonts
 WORKDIR /app
 ARG SOURCE_HAN_SANS_URL=https://raw.githubusercontent.com/adobe-fonts/source-han-sans/2.005R/Variable/WOFF2/TTF/SourceHanSansSC-VF.ttf.woff2
 ENV SOURCE_HAN_SANS_URL=${SOURCE_HAN_SANS_URL} \
@@ -26,22 +26,27 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # Download EhTagTranslation map into public/ before next build
 RUN pnpm ehtag:force && pnpm exec next build
 
-FROM node:22-alpine AS runner
+FROM node:22-bookworm-slim AS runner
 WORKDIR /app
+
+# Debian provides Chromium natively on both arm64 and amd64.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends \
+    ca-certificates chromium fonts-liberation fonts-noto-color-emoji tini \
+  && rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
+    APP_CHROMIUM_PATH=/usr/bin/chromium \
     PORT=3000 \
     HOSTNAME=0.0.0.0
 
-RUN addgroup --system --gid 1001 nodejs \
-  && adduser --system --uid 1001 nextjs
-
 COPY --from=builder /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 
-USER nextjs
+USER node
 EXPOSE 3000
 
+ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "server.js"]

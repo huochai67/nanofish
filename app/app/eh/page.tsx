@@ -162,24 +162,26 @@ export default function EhResultsPage() {
       setData(loadedData.data);
       setError(loadedData.error);
       beginAssetTracking(
-        loadedData.data.results.filter((item) => Boolean(item.thumb)).length,
+        1 + loadedData.data.results.filter((item) => Boolean(item.thumb)).length,
       );
     });
     void loadTagDict(controller.signal).then((tagDict) => {
-      if (!cancelled) setDict(tagDict);
+      if (cancelled) return;
+      setDict(tagDict);
+      completeAsset();
     });
     return () => {
       cancelled = true;
       controller.abort();
     };
-  }, [beginAssetTracking]);
+  }, [beginAssetTracking, completeAsset]);
 
   if (!data) {
     return <div className="min-h-screen bg-paper" data-ready="false" />;
   }
 
   return (
-    <PageShell ready={status}>
+    <PageShell ready={status} preview={data === MockEhData}>
       <PageHeader
         icon={<BookOpen size={18} />}
         accent="bg-rose-600 shadow-rose-600/25"

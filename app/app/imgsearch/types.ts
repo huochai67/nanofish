@@ -20,7 +20,7 @@ export interface ImageSearchData {
 /** Empty or absent links are valid: several upstream sources expose no detail page. */
 function optionalUrl(value: Record<string, unknown>, key: string): string | null {
   const url = optionalSafeUrl(value, key, key === "thumbnail" || key === "image");
-  return url ?? "";
+  return url === undefined ? "" : url;
 }
 
 function optionalNotes(value: Record<string, unknown>): string[] | null {

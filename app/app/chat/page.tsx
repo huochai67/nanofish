@@ -98,7 +98,7 @@ export default function ChatPage() {
   const title = chatData.title?.trim() || "对话";
 
   return (
-    <PageShell ready={status}>
+    <PageShell ready={status} preview={chatData === MockChatData}>
       <PageHeader
         icon={<MessageSquare size={18} />}
         accent="bg-indigo-600 shadow-indigo-600/25"

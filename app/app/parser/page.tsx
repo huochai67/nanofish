@@ -69,7 +69,8 @@ const PLATFORM_RENDERERS: Record<string, PlatformRenderer> = {
 };
 
 function rendererFor(result: ParserResult): PlatformRenderer {
-  return PLATFORM_RENDERERS[result.platform.name] ?? GENERIC_RENDERER;
+  const name = result.platform.name;
+  return Object.hasOwn(PLATFORM_RENDERERS, name) ? PLATFORM_RENDERERS[name] : GENERIC_RENDERER;
 }
 
 function loadParserData(): { data: ParserScreenshotData; error: string | null } {
@@ -135,7 +136,7 @@ export default function ParserPage() {
   const renderer = rendererFor(data.result);
   const Card = renderer.Card;
   return (
-    <PageShell ready={status} style={{ background: renderer.appearance.background }} className="text-slate-900">
+    <PageShell ready={status} preview={data === MockParserData} style={{ background: renderer.appearance.background }} className="text-slate-900">
       <Content flush className="py-0">
         <div data-parser-frame className="space-y-4 p-4 sm:p-5" style={{ background: renderer.appearance.background }}>
           {error ? <Notice>{error}</Notice> : null}

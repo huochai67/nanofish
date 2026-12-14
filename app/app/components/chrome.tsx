@@ -11,11 +11,13 @@ import type { AssetReadiness } from "../utils/use-asset-readiness";
 
 export function PageShell({
   ready,
+  preview,
   children,
   className,
   style,
 }: {
   ready: AssetReadiness;
+  preview: boolean;
   children: ReactNode;
   className?: string;
   style?: CSSProperties;
@@ -23,6 +25,7 @@ export function PageShell({
   return (
     <div
       data-ready={ready}
+      data-preview={preview}
       style={style}
       className={clsx("min-h-screen bg-paper text-zinc-900", className)}
     >
