@@ -95,10 +95,6 @@ class ReferenceContext:
             or self.current_images
         )
 
-    @property
-    def all_images(self) -> list[ImageAttachment]:
-        return [*self.images, *self.current_images]
-
     def render(self) -> str:
         sections: list[str] = []
         if self.text_parts or self.images:
@@ -118,7 +114,6 @@ class _ReferenceBuilder:
         self.context = ReferenceContext()
         self._config = config
         self._chars = 0
-        self._attachments = 0
 
     def add_text(self, text: str) -> None:
         text = text.strip()
@@ -132,9 +127,6 @@ class _ReferenceBuilder:
         self.context.text_parts.append(text)
         self._chars += len(text)
 
-    def add_note(self, note: str) -> None:
-        self.add_text(note)
-
     @property
     def remaining_chars(self) -> int:
         return self._config.agent_reference_max_chars - self._chars
@@ -147,21 +139,14 @@ class _ReferenceBuilder:
         self.context.text_parts.append(text)
         self._chars += len(text)
 
-    def add_file_text(self, filename: str, text: str) -> None:
-        text = text.strip()
-        if not text:
-            return
-        self.add_text(f"[引用文件: {filename}]\n{text}\n[/引用文件]")
-
-    def add_image(self, filename: str, data_url: str) -> None:
-        if not self.can_add_attachment():
-            self.add_note(f"[图片: {filename}]（超过附件数量上限）")
-            return
-        self.context.images.append(ImageAttachment(filename, data_url))
-        self._attachments += 1
+    def add_image(self, filename: str, mime: str, data: bytes) -> None:
+        encoded = base64.b64encode(data).decode("ascii")
+        self.context.images.append(
+            ImageAttachment(filename, f"data:{mime};base64,{encoded}")
+        )
 
     def can_add_attachment(self) -> bool:
-        return self._attachments < self._config.agent_max_attachments
+        return len(self.context.images) < self._config.agent_max_attachments
 
 
 async def collect_reference(
@@ -284,7 +269,7 @@ async def _collect_segments(
         elif segment_type == "forward" and depth == 0:
             await _collect_forward(bot, event, config, builder, segment, depth)
         elif segment_type in {"face", "mface"}:
-            builder.add_note("[表情]")
+            builder.add_text("[表情]")
 
 
 async def _collect_forward(
@@ -306,13 +291,13 @@ async def _collect_forward(
             forward_id,
             type(exc).__name__,
         )
-        builder.add_note("[合并转发消息无法读取]")
+        builder.add_text("[合并转发消息无法读取]")
         return
     nodes = (
         (raw.get("message") or raw.get("messages")) if isinstance(raw, dict) else None
     )
     if not isinstance(nodes, list):
-        builder.add_note("[合并转发消息为空]")
+        builder.add_text("[合并转发消息为空]")
         return
     for node in nodes:
         if not isinstance(node, dict):
@@ -341,13 +326,13 @@ async def _collect_image(
 ) -> None:
     filename = _segment_filename(segment, "image")
     if not builder.can_add_attachment():
-        builder.add_note(f"[图片: {filename}]（超过附件数量上限）")
+        builder.add_text(f"[图片: {filename}]（超过附件数量上限）")
         return
     ref = _existing_ref(segment.data)
     if not ref:
         ref = await _resolve_image_ref(bot, segment.data)
     if not ref:
-        builder.add_note(f"[图片: {filename}]（无法获取下载地址）")
+        builder.add_text(f"[图片: {filename}]（无法获取下载地址）")
         return
     try:
         data, content_type = await _load_ref(ref, config.agent_image_max_bytes)
@@ -357,14 +342,13 @@ async def _collect_image(
             filename,
             type(exc).__name__,
         )
-        builder.add_note(f"[图片: {filename}]（下载失败）")
+        builder.add_text(f"[图片: {filename}]（下载失败）")
         return
     mime = _image_mime(data, content_type)
     if not mime:
-        builder.add_note(f"[图片: {filename}]（不是可识别的图片）")
+        builder.add_text(f"[图片: {filename}]（不是可识别的图片）")
         return
-    encoded = base64.b64encode(data).decode("ascii")
-    builder.add_image(filename, f"data:{mime};base64,{encoded}")
+    builder.add_image(filename, mime, data)
 
 
 async def _collect_file(
@@ -383,7 +367,7 @@ async def _collect_file(
     mime = mimetypes.guess_type(filename)[0] or ""
 
     if not url:
-        builder.add_note(
+        builder.add_text(
             f"[文件: {filename}]（无下载地址，{_size_text(declared_size)}）",
         )
         return
@@ -395,7 +379,7 @@ async def _collect_file(
             filename,
             type(exc).__name__,
         )
-        builder.add_note(
+        builder.add_text(
             f"[文件: {filename}]（下载失败，{_size_text(declared_size)}）\n{url}",
         )
         return
@@ -403,10 +387,9 @@ async def _collect_file(
     mime = mime or _content_type(content_type)
     if image_mime := _image_mime(raw, content_type):
         if builder.can_add_attachment():
-            encoded = base64.b64encode(raw).decode("ascii")
-            builder.add_image(filename, f"data:{image_mime};base64,{encoded}")
+            builder.add_image(filename, image_mime, raw)
             return
-        builder.add_note(f"[图片: {filename}]（超过附件数量上限）")
+        builder.add_text(f"[图片: {filename}]（超过附件数量上限）")
         return
 
     if _is_text_like(filename, mime, raw):
@@ -414,8 +397,8 @@ async def _collect_file(
         if text:
             wrapped = f"[引用文件: {filename}]\n{text}\n[/引用文件]"
             if len(wrapped) <= builder.remaining_chars:
-                builder.add_file_text(filename, text)
-                builder.add_note(f"[文件来源: {url}]")
+                builder.add_text(wrapped)
+                builder.add_text(f"[文件来源: {url}]")
             else:
                 builder.add_forced_note(
                     f"[文件: {filename}]（文本过长，未内联；"
@@ -428,7 +411,7 @@ async def _collect_file(
     staged = await _stage_file(config, filename, raw)
     if staged:
         note += f"\n本地路径: {staged}"
-    builder.add_note(note)
+    builder.add_text(note)
 
 
 async def _stage_file(config: Config, filename: str, data: bytes) -> str:

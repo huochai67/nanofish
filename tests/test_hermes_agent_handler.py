@@ -8,15 +8,16 @@ from nonebot.exception import FinishedException
 from nonebot.matcher import current_bot, current_event, current_matcher
 from pytest import MonkeyPatch
 
-import src.plugins.hermes_agent as agent_plugin
 from src.plugins.acl.quota import QuotaResult
-from src.plugins.hermes_agent import reference as reference_module
+from src.plugins.hermes_agent import handlers, presentation, reference
 from src.plugins.hermes_agent.client import (
     ChatResult,
     HermesAuthError,
     HermesError,
     HermesMissingKeyError,
 )
+from src.plugins.hermes_agent.config import Config
+from src.plugins.hermes_agent.service import AgentService
 from src.plugins.hermes_agent.store import AgentStore
 
 
@@ -106,14 +107,14 @@ async def _invoke(
 ) -> None:
     bot_token = current_bot.set(bot)
     event_token = current_event.set(event)
-    matcher = agent_plugin.agent if arg is not None else agent_plugin.agent_reply
+    matcher = handlers.agent if arg is not None else handlers.agent_reply
     matcher_token = current_matcher.set(matcher)
     try:
         with suppress(FinishedException):
             if arg is None:
-                await agent_plugin.handle_agent_reply(bot, event)
+                await handlers.handle_agent_reply(bot, event)
             else:
-                await agent_plugin.handle_agent(bot, event, arg)
+                await handlers.handle_agent(bot, event, arg)
     finally:
         current_bot.reset(bot_token)
         current_event.reset(event_token)
@@ -132,7 +133,7 @@ def _patch_download(
         assert max_bytes > 0
         return _PNG, "image/png"
 
-    monkeypatch.setattr(reference_module, "_download", fake_download)
+    monkeypatch.setattr(reference, "_download", fake_download)
 
 
 def _patch(
@@ -141,15 +142,11 @@ def _patch(
     client: _FakeClient,
     rendered_calls: list[dict[str, Any]] | None = None,
 ) -> None:
-    monkeypatch.setattr(agent_plugin, "agent_store", store)
-    monkeypatch.setattr(agent_plugin, "hermes_client", client)
+    service = AgentService(Config(agent_api_key="test-key"), store)
+    monkeypatch.setattr(service, "client", client)
+    monkeypatch.setattr(handlers, "service", service)
     monkeypatch.setattr(
-        agent_plugin,
-        "config",
-        agent_plugin.Config(agent_api_key="test-key"),
-    )
-    monkeypatch.setattr(
-        agent_plugin,
+        handlers,
         "consume_quota",
         lambda *_args, **_kwargs: QuotaResult(allowed=True),
     )
@@ -159,16 +156,16 @@ def _patch(
             rendered_calls.append(chat_data)
         return Message("[CQ:image,file=base64://AAA]")
 
-    monkeypatch.setattr(agent_plugin, "app_chat_image_cq", fake_chat_image_cq)
+    monkeypatch.setattr(presentation, "app_chat_image_cq", fake_chat_image_cq)
 
 
 def test_auth_message_distinguishes_missing_profile_key() -> None:
-    missing = agent_plugin._auth_message(HermesMissingKeyError("missing"), "mc")
+    missing = presentation.error_message(HermesMissingKeyError("missing"), "mc")
     assert "未配置" in missing
     assert "agent_profiles.mc" in missing
     assert "拒绝" not in missing
 
-    remote = agent_plugin._auth_message(
+    remote = presentation.error_message(
         HermesAuthError("Invalid gateway API key"),
         "mc",
     )
@@ -207,6 +204,40 @@ def test_handler_creates_session_and_continues_on_reply(
         second = await store.lookup_message(bot_id="1", message_id="2002")
         assert second is not None
         assert second.session_id == "s1"
+
+    asyncio.run(run())
+
+
+def test_quoted_session_inherits_profile_unless_explicitly_changed(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        store = AgentStore(tmp_path / "agent.sqlite3")
+        client = _FakeClient()
+        _patch(monkeypatch, store, client)
+        bot = _FakeBot()
+        await _invoke(bot, _FakeEvent(10, Message("first")), Message("@mc first"))
+        await _invoke(
+            bot,
+            _FakeEvent(20, Message("[CQ:reply,id=1002] /agent again")),
+            Message("again"),
+        )
+        await _invoke(
+            bot,
+            _FakeEvent(30, Message("[CQ:reply,id=1002] /agent @default reset")),
+            Message("@default reset"),
+        )
+        assert client.chats[1] == {
+            "profile": "mc",
+            "session_id": "s1",
+            "message": "again",
+        }
+        assert client.chats[2] == {
+            "profile": "",
+            "session_id": "s2",
+            "message": "reset",
+        }
 
     asyncio.run(run())
 
@@ -396,7 +427,7 @@ def test_handler_renders_assistant_reply_and_falls_back_to_text(
             msg = "playwright unavailable"
             raise RuntimeError(msg)
 
-        monkeypatch.setattr(agent_plugin, "app_chat_image_cq", failing_chat_image_cq)
+        monkeypatch.setattr(presentation, "app_chat_image_cq", failing_chat_image_cq)
         fallback_bot = _FakeBot(start_id=2000)
         await _invoke(
             fallback_bot,

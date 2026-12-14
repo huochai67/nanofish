@@ -66,10 +66,6 @@ class AgentStore:
         self._init_lock = asyncio.Lock()
         self._initialized = False
 
-    @property
-    def path(self) -> Path:
-        return self._path
-
     async def _ensure_schema(self) -> None:
         if self._initialized:
             return
@@ -138,30 +134,6 @@ class AgentStore:
                 (session_id, profile, scope, owner_id, now, now),
             )
 
-    async def record_message(
-        self,
-        *,
-        bot_id: str,
-        message_id: str,
-        session_id: str,
-        profile: str,
-        scope: str,
-        role: str,
-        content: str,
-    ) -> None:
-        await self._ensure_schema()
-        async with self._write_lock:
-            await asyncio.to_thread(
-                self._record_message_sync,
-                bot_id,
-                message_id,
-                session_id,
-                profile,
-                scope,
-                role,
-                content,
-            )
-
     async def record_messages(
         self,
         *,
@@ -184,42 +156,6 @@ class AgentStore:
                 profile,
                 scope,
                 rows,
-            )
-
-    def _record_message_sync(
-        self,
-        bot_id: str,
-        message_id: str,
-        session_id: str,
-        profile: str,
-        scope: str,
-        role: str,
-        content: str,
-    ) -> None:
-        with self._connection() as conn:
-            conn.execute(
-                """
-                INSERT INTO agent_messages (
-                    bot_id, message_id, session_id, profile, scope,
-                    role, content, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(bot_id, message_id) DO UPDATE SET
-                    session_id = excluded.session_id,
-                    profile = excluded.profile,
-                    scope = excluded.scope,
-                    role = excluded.role,
-                    content = excluded.content
-                """,
-                (
-                    bot_id,
-                    message_id,
-                    session_id,
-                    profile,
-                    scope,
-                    role,
-                    content,
-                    time.time(),
-                ),
             )
 
     def _record_messages_sync(

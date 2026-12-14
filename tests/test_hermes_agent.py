@@ -7,7 +7,6 @@ import pytest
 from nonebot.adapters.onebot.v11 import Bot, Message, MessageEvent
 from pytest import MonkeyPatch
 
-from src.plugins.hermes_agent import build_message_content, parse_agent_args, split_text
 from src.plugins.hermes_agent.client import (
     HermesAuthError,
     HermesClient,
@@ -15,11 +14,14 @@ from src.plugins.hermes_agent.client import (
     HermesSessionNotFoundError,
 )
 from src.plugins.hermes_agent.config import Config
+from src.plugins.hermes_agent.handlers import parse_agent_args
+from src.plugins.hermes_agent.presentation import split_text
 from src.plugins.hermes_agent.reference import (
     ImageAttachment,
     ReferenceContext,
     collect_reference,
 )
+from src.plugins.hermes_agent.service import build_message_content
 from src.plugins.hermes_agent.store import AgentStore
 
 
