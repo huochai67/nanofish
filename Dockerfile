@@ -1,54 +1,34 @@
-FROM python:3.12 AS requirements_stage
+# syntax=docker/dockerfile:1
+FROM python:3.12-slim-bookworm AS python
 
-WORKDIR /wheel
-
-RUN python -m pip install --user uv
-
-COPY ./pyproject.toml \
-  ./uv.lock \
-  /wheel/
-
-RUN python -m uv export --format requirements.txt --output-file requirements.txt --no-hashes \
-  --extra browser --extra c2pa
-
-RUN python -m pip wheel --wheel-dir=/wheel --no-cache-dir --requirement ./requirements.txt
-
-RUN python -m uv tool run --no-cache --from nb-cli nb generate -f /tmp/bot.py
-
-
-FROM node:22-bookworm-slim AS node_runtime
-
-
-FROM python:3.12-slim-bookworm
-
+FROM python AS dependencies
+COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /usr/local/bin/uv
 WORKDIR /app
+COPY pyproject.toml uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project --extra c2pa
 
+FROM python
+WORKDIR /app
 ENV TZ=Asia/Shanghai \
     PYTHONPATH=/app \
+    PYTHONDONTWRITEBYTECODE=1 \
     APP_MODULE=_main:app \
-    MAX_WORKERS=1 \
-    DEBIAN_FRONTEND=noninteractive \
-    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+    PATH=/app/.venv/bin:$PATH \
+    LOCALSTORE_DATA_DIR=/data \
+    LOCALSTORE_CACHE_DIR=/cache
 
-COPY ./docker/gunicorn_conf.py ./docker/start.sh /
-RUN chmod +x /start.sh
-
-COPY --from=requirements_stage /tmp/bot.py /app
-COPY ./docker/_main.py /app
-COPY --from=requirements_stage /wheel /wheel
-COPY --from=node_runtime /usr/local/ /usr/local/
-
-# Offline install from prebuilt wheels, then gunicorn (not in project deps) + Chromium
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends ffmpeg \
-  && pip install --no-cache-dir --no-index --find-links=/wheel -r /wheel/requirements.txt \
-  && pip install --no-cache-dir gunicorn \
-  && node -e "if (Number(process.versions.node.split('.')[0]) < 22) process.exit(1)" \
-  && python -c "import yt_dlp_ejs" \
-  && rm -rf /wheel \
-  && playwright install --with-deps chromium \
-  && rm -rf /var/lib/apt/lists/*
-
-COPY . /app/
-
+# yt-dlp's EJS runtime needs Node, but not npm or a browser.
+COPY --from=node:22-bookworm-slim /usr/local/bin/node /usr/local/bin/node
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libstdc++6 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -g 10001 bot && useradd -m -u 10001 -g bot bot \
+    && install -d -o bot -g bot -m 0700 /data /cache
+COPY --from=dependencies /app/.venv /app/.venv
+RUN node --version && python -c 'import yt_dlp_ejs'
+COPY docker/gunicorn_conf.py /
+COPY --chmod=755 docker/start.sh /
+COPY docker/_main.py pyproject.toml ./
+COPY src/ ./src/
+USER bot
 CMD ["/start.sh"]
