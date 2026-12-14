@@ -1,6 +1,7 @@
 name: Build and Push Docker Image
 
 on:
+  pull_request:
   push:
     branches:
       - main
@@ -16,7 +17,54 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  bot-checks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.12"
+          python-version: "3.12"
+      - run: uv lock --check && uv sync --frozen --extra dev --extra c2pa
+      - run: uv run --no-sync ruff check src
+      - run: uv run --no-sync pyright
+      - run: uv run --no-sync python -m pytest -q
+      - name: Validate production and development Compose
+        env:
+          NANOFISH_VERSION: ci
+        run: |
+          cp .env.example .env.prod
+          cp config.example.yaml config.yaml
+          docker compose --env-file .env.prod config -q
+          docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.dev.yml config -q
+
+  renderer-checks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm exec tsc --noEmit
+      - run: node --experimental-strip-types --test server/render-queue.test.mjs
+
   build:
+    needs: [bot-checks, renderer-checks]
+    if: github.event_name != 'pull_request'
     name: Build ${{ matrix.image }} (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     permissions:
@@ -81,7 +129,7 @@ jobs:
             type=ref,event=branch
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=sha,prefix={{branch}}-
+            type=sha,format=long
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build and push by digest
@@ -95,6 +143,38 @@ jobs:
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=build-${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
           cache-to: type=gha,mode=max,scope=build-${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
+
+      - name: Smoke test the exact platform image before tagging
+        env:
+          IMAGE_REF: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.image }}" = bot ]; then
+            docker run --rm -i --env-file .env.example \
+              -v "$PWD/config.example.yaml:/app/config.yaml:ro" "$IMAGE_REF" python - <<'PY'
+          import asyncio
+          from pathlib import Path
+          import nonebot
+          from _main import app
+
+          async def smoke():
+              async with app.router.lifespan_context(app):
+                  for path in Path("src/plugins").glob("*/__init__.py"):
+                      assert nonebot.get_plugin(path.parent.name), path
+                  assert Path("/data/acl/acl.sqlite3").is_file()
+
+          asyncio.run(smoke())
+          PY
+          else
+            id=$(docker run -d -p 127.0.0.1:3000:3000 "$IMAGE_REF")
+            trap 'docker logs "$id"; docker rm -f "$id"' EXIT
+            curl -fsS --retry 6 --retry-connrefused --max-time 35 http://127.0.0.1:3000/healthz
+            curl -fsS --max-time 35 -o /tmp/chat.jpg \
+              -H 'Content-Type: application/json' \
+              --data '{"messages":[{"role":"assistant","content":[{"type":"text","text":"smoke"}]}]}' \
+              http://127.0.0.1:3000/api/render/chat
+            test "$(file -b --mime-type /tmp/chat.jpg)" = image/jpeg
+          fi
 
       - name: Export digest
         run: |
@@ -158,7 +238,7 @@ jobs:
             type=ref,event=branch
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=sha,prefix={{branch}}-
+            type=sha,format=long
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Create manifest list and push
