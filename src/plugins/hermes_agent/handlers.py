@@ -160,16 +160,23 @@ async def handle_agent(
     await _run_turn(agent, bot, event, scope, message, reference, processing)
 
 
+def _followup_text(event: MessageEvent) -> str | None:
+    """An empty string is a valid attachment-only follow-up."""
+    if not (service.config.agent_api_key or service.config.agent_profiles):
+        return None
+    message = event.original_message
+    if get_replyid(message) is None:
+        return None
+    text = get_plaintext(message).strip()
+    if _is_command_text(text) or (not text and not _has_attachment(message)):
+        return None
+    return text
+
+
 @agent_reply.handle()
 async def handle_agent_reply(bot: Bot, event: MessageEvent) -> None:
-    if not (service.config.agent_api_key or service.config.agent_profiles):
-        return
-    if get_replyid(event.original_message) is None:
-        return
-    text = get_plaintext(event.original_message).strip()
-    if _is_command_text(text) or (
-        not text and not _has_attachment(event.original_message)
-    ):
+    text = _followup_text(event)
+    if text is None:
         return
 
     scope = event_scope(event)
