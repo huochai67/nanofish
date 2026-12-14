@@ -9,7 +9,7 @@ from nonebot import get_driver, logger
 from nonebot.exception import MatcherException
 
 from .config import pconfig
-from .exception import describe_error, is_retryable
+from .exception import TipException, describe_error, is_retryable
 
 T = TypeVar("T")
 
@@ -74,19 +74,17 @@ class ParseTaskQueue:
                 logger.debug(f"复用进行中的解析任务: {label}")
                 return await asyncio.shield(existing)
 
+        # 去重后再检查容量；入队与登记共享结果之间不让出事件循环。
+        if queue.full():
+            raise TipException("解析队列已满，请稍后再试")
+
         future: asyncio.Future[T] = asyncio.get_running_loop().create_future()
+        queue.put_nowait(_Job(factory=factory, future=future, label=label))
         if dedupe_key is not None:
             self._inflight[dedupe_key] = future
             future.add_done_callback(
                 lambda _future: self._discard_inflight(dedupe_key, future)
             )
-
-        try:
-            await queue.put(_Job(factory=factory, future=future, label=label))
-        except BaseException:
-            if dedupe_key is not None:
-                self._discard_inflight(dedupe_key, future)
-            raise
 
         # shield: 调用方取消等待时不影响正在执行的共享任务
         return await asyncio.shield(future)

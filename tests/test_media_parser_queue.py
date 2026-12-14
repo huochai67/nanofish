@@ -51,6 +51,45 @@ def test_queue_limits_concurrency_and_runs_all_jobs() -> None:
     assert asyncio.run(scenario()) == (2, 6)
 
 
+def test_full_queue_rejects_new_work_but_preserves_shared_jobs() -> None:
+    async def scenario() -> None:
+        queue = ParseTaskQueue(concurrency=1, max_pending=1)
+        started = asyncio.Event()
+        release = asyncio.Event()
+        runs = 0
+
+        async def hold_worker() -> None:
+            started.set()
+            await release.wait()
+
+        async def job() -> int:
+            nonlocal runs
+            runs += 1
+            return runs
+
+        try:
+            active = asyncio.create_task(queue.submit(hold_worker))
+            await started.wait()
+            pending = asyncio.create_task(queue.submit(job, dedupe_key="pending"))
+            await asyncio.sleep(0)
+            with pytest.raises(TipException, match="解析队列已满"):
+                await asyncio.wait_for(queue.submit(job, dedupe_key="new"), timeout=1)
+
+            shared = asyncio.create_task(queue.submit(job, dedupe_key="pending"))
+            await asyncio.sleep(0)
+            pending.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await pending
+            release.set()
+            await active
+            assert await shared == 1
+            assert await queue.submit(job, dedupe_key="new") == 2
+        finally:
+            await queue.shutdown()
+
+    asyncio.run(scenario())
+
+
 def test_queue_retries_until_success() -> None:
     async def scenario() -> tuple[int, str]:
         queue = ParseTaskQueue(concurrency=1, max_retries=2, retry_delay=0)

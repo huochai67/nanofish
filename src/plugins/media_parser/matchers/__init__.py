@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, TypeVar
 
 from nonebot import get_driver, logger, on_command, on_message
@@ -158,13 +159,20 @@ async def _(message: Message = CommandArg()):
 
     parser = get_parser_by_type(BilibiliParser)
 
-    _, audio_url = await parser.extract_download_urls(bvid=bvid, page_index=page_idx)
-    if not audio_url:
-        await UniHelper.reply_to_current_event("未找到可下载的音频").finish()
+    async def download() -> Path:
+        _, audio_url = await parser.extract_download_urls(bvid=bvid, page_index=page_idx)
+        if not audio_url:
+            raise TipException("未找到可下载的音频")
+        return await parser.downloader.download_audio(
+            audio_url, audio_name=f"{bvid}-{page_idx}.mp3", ext_headers=parser.headers
+        )
 
-    audio_path = await parser.downloader.download_audio(
-        audio_url, audio_name=f"{bvid}-{page_idx}.mp3", ext_headers=parser.headers
-    )
+    key = f"bm:{bvid}:{page_idx}"
+    audio_path = await parser_queue.submit(download, label=key, dedupe_key=key)
+    await _send_audio(audio_path)
+
+
+async def _send_audio(audio_path: Path) -> None:
     await UniHelper.reply_to_current_event(
         UniMessage(UniHelper.record_seg(audio_path))
     ).send()
@@ -191,12 +199,10 @@ if yt_dlp_downloader is not None:
 
         url = matched.group(0)
 
-        audio_path = await yt_dlp_downloader.download_audio(url, parser.cookie_file)
-        await UniHelper.reply_to_current_event(
-            UniMessage(UniHelper.record_seg(audio_path))
-        ).send()
-
-        if pconfig.need_upload:
-            await UniHelper.reply_to_current_event(
-                UniMessage(UniHelper.file_seg(audio_path))
-            ).send()
+        download = yt_dlp_downloader.download_audio
+        audio_path = await parser_queue.submit(
+            lambda: download(url, parser.cookie_file),
+            label="ym",
+            dedupe_key=f"ym:{url}",
+        )
+        await _send_audio(audio_path)
