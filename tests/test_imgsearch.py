@@ -6,10 +6,11 @@ from unittest.mock import AsyncMock, patch
 
 from PIL import Image
 
-from src.plugins import imgsearch as imgsearch_module
-from src.plugins.imgsearch import ImageSearchClient, _preview_data_url
 from src.plugins.imgsearch.config import Config
 from src.plugins.imgsearch.models import SourceOutcome
+from src.plugins.imgsearch.presentation import _preview_data_url, render_results
+from src.plugins.imgsearch.saucenao import SauceNaoClient
+from src.plugins.imgsearch.service import ImageSearchClient
 from src.plugins.imgsearch.soutubot import (
     MAIN_TIER_THRESHOLD,
     SoutubotClient,
@@ -236,7 +237,7 @@ def test_soutubot_client_reports_non_json_response() -> None:
 
 
 def test_imgsearch_combines_sources_and_notes() -> None:
-    client = ImageSearchClient()
+    client = ImageSearchClient(_config())
     client._saucenao.search = AsyncMock(  # type: ignore[method-assign]
         return_value=SourceOutcome()
     )
@@ -254,7 +255,7 @@ def test_imgsearch_combines_sources_and_notes() -> None:
 
 
 def test_saucenao_applies_its_own_similarity_threshold() -> None:
-    client = ImageSearchClient()
+    client = SauceNaoClient(_config(imgsearch_similarity_threshold=60.0))
     payload = {
         "header": {"status": 0},
         "results": [
@@ -270,17 +271,14 @@ def test_saucenao_applies_its_own_similarity_threshold() -> None:
     }
     response = AsyncMock(json=lambda: payload)
 
-    with (
-        patch("src.plugins.imgsearch.http_post", AsyncMock(return_value=response)),
-        patch.object(imgsearch_module.config, "imgsearch_similarity_threshold", 60.0),
-    ):
-        outcome = asyncio.run(client._saucenao.search(b"x", "image/jpeg"))
+    with patch("src.plugins.imgsearch.saucenao.http_post", return_value=response):
+        outcome = asyncio.run(client.search(b"x", "image/jpeg"))
 
     assert [result.title for result in outcome.results] == ["match"]
 
 
 def test_soutubot_results_are_not_filtered_by_the_saucenao_threshold() -> None:
-    client = ImageSearchClient()
+    client = ImageSearchClient(_config())
     client._saucenao.search = AsyncMock(  # type: ignore[method-assign]
         return_value=SourceOutcome()
     )
@@ -298,7 +296,7 @@ def test_soutubot_results_are_not_filtered_by_the_saucenao_threshold() -> None:
 def test_imgsearch_reports_source_failure_without_losing_other_results() -> None:
     from src.plugins.utils import HttpRequestError
 
-    client = ImageSearchClient()
+    client = ImageSearchClient(_config())
     client._saucenao.search = AsyncMock(  # type: ignore[method-assign]
         side_effect=HttpRequestError("SauceNAO 返回数据异常")
     )
@@ -312,6 +310,29 @@ def test_imgsearch_reports_source_failure_without_losing_other_results() -> None
 
     assert len(results) == 1
     assert errors == ["SauceNAO: SauceNAO 返回数据异常"]
+
+
+def test_imgsearch_fallback_keeps_results_warnings_and_source_errors() -> None:
+    outcome = parse_soutubot_response(
+        {"results": [_hit(70.0, [_segment()])], "warnings": ["partial response"]},
+        factor=1.2,
+    )
+    image = io.BytesIO()
+    Image.new("RGB", (1, 1)).save(image, format="PNG")
+    with patch(
+        "src.plugins.imgsearch.presentation.app_imgsearch_image_cq",
+        side_effect=RuntimeError("browser unavailable"),
+    ):
+        reply = asyncio.run(
+            render_results(
+                image.getvalue(), outcome.results, ["SauceNAO: timeout"], outcome.notes
+            )
+        )
+
+    assert isinstance(reply, str)
+    assert "日本語タイトル" in reply
+    assert "partial response" in reply
+    assert "SauceNAO: timeout" in reply
 
 
 def test_imgsearch_preview_is_resized_jpeg() -> None:
