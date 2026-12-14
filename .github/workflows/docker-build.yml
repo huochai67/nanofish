@@ -143,14 +143,27 @@ jobs:
 
           asyncio.run(smoke())
           PY
-          id=$(docker run -d -p 127.0.0.1:3000:3000 "$IMAGE_REF" renderer)
+          # A published Docker port can accept and reset connections before Next listens.
+          id=$(docker run -d --network none "$IMAGE_REF" renderer)
           trap 'docker logs "$id"; docker rm -f "$id"' EXIT
-          curl -fsS --retry 6 --retry-connrefused --max-time 35 http://127.0.0.1:3000/healthz
-          curl -fsS --max-time 35 -o /tmp/chat.jpg \
-            -H 'Content-Type: application/json' \
-            --data '{"messages":[{"role":"assistant","content":[{"type":"text","text":"smoke"}]}]}' \
-            http://127.0.0.1:3000/api/render/chat
-          test "$(file -b --mime-type /tmp/chat.jpg)" = image/jpeg
+          docker exec -i "$id" python - <<'PY'
+          from io import BytesIO
+          import httpx
+          from PIL import Image
+
+          # Retry only connection setup during startup, never a failed render.
+          with httpx.Client(base_url="http://127.0.0.1:3000", trust_env=False,
+                            transport=httpx.HTTPTransport(retries=5), timeout=35) as client:
+              health = client.get("/healthz").raise_for_status()
+              assert health.json()["ok"] is True
+              message = {"role": "assistant", "content": [{"type": "text", "text": "smoke"}]}
+              image = client.post("/api/render/chat", json={"messages": [message]})
+              image.raise_for_status()
+              with Image.open(BytesIO(image.content)) as result:
+                  assert result.format == "JPEG", result.format
+                  result.load()
+                  print("Rendered JPEG:", result.size)
+          PY
 
       - name: Export digest
         run: |
