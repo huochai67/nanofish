@@ -3,9 +3,7 @@ x-config-port: &config-port ${PORT:-8080}
 
 services:
   nanofish-frontend:
-    build:
-      context: ./app
-      dockerfile: Dockerfile
+    image: ${NANOFISH_IMAGE:-ghcr.io/huochai67/nanofish}-app:${NANOFISH_VERSION:?Set NANOFISH_VERSION to a release or commit tag}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     shm_size: 256mb
@@ -23,15 +21,20 @@ services:
     restart: always
 
   nanofish:
-    build: .
+    image: ${NANOFISH_IMAGE:-ghcr.io/huochai67/nanofish}:${NANOFISH_VERSION:?Set NANOFISH_VERSION to a release or commit tag}
     ports:
-      - *config-port
+      - "${BOT_BIND_IP:-127.0.0.1}:${PORT:-8080}:${PORT:-8080}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     env_file:
       - .env.prod
     volumes:
-      - ./config.yaml:/app/config.yaml:ro
+      - type: bind
+        source: ./config.yaml
+        target: /app/config.yaml
+        read_only: true
+        bind:
+          create_host_path: false
       - bot-data:/data
       - bot-cache:/cache
     environment:
@@ -49,7 +52,7 @@ services:
     restart: always
 
   flaresolverr:
-    image: ghcr.io/flaresolverr/flaresolverr:latest
+    image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
     environment:
       LOG_LEVEL: info
     restart: always

@@ -148,7 +148,7 @@ mkdir -m 700 nanofish-backup && docker cp "$old:/root/.local/share/nonebot2/." n
 确认备份包含已有的 `acl/`、`hermes_agent/` 等数据。若配置了自定义 localstore 目录、`agent_db_path` 或附件目录，另行复制实际路径并调整挂载。使用新版 Compose 和镜像，保持原项目名，在首次启动前将备份导入**空**数据卷：
 
 ```bash
-docker compose run --rm --no-deps --user root \
+docker compose --env-file .env.prod run --rm --no-deps --user root \
   -v "$PWD/nanofish-backup:/backup:ro" nanofish sh -ec '
     test -z "$(ls -A /data)"
     cp -a /backup/. /data/
@@ -160,8 +160,18 @@ docker compose run --rm --no-deps --user root \
 ```bash
 cp .env.example .env.prod
 cp config.example.yaml config.yaml
-# 编辑 .env.prod（NoneBot、网络、日志和截图配置）与 config.yaml（业务插件配置）
-docker compose up -d --build
+# 编辑 .env.prod 和 config.yaml；在 .env.prod 中设置 NANOFISH_VERSION
+docker compose --env-file .env.prod pull
+docker compose --env-file .env.prod up -d
+```
+
+生产使用 GHCR 的两个配套镜像，`NANOFISH_VERSION` 填发布版本号（不含 `v`）或 `sha-` 加完整提交哈希；回滚时一起切换。使用 fork 时设置 `NANOFISH_IMAGE`（不带 `-app` 和标签）。Bot 以 UID 10001 运行，确保它可读取 `config.yaml` 且能写入自定义挂载的数据库和附件目录。Bot 固定为单 worker，`WEB_CONCURRENCY` 不得设为其他值。默认只在宿主机回环地址发布 Bot 端口，跨主机反向 WS 需配置 `BOT_BIND_IP` 和 OneBot 访问令牌。
+
+本地开发使用相同配置文件，覆盖为源码构建，并仅在回环地址开放渲染预览。开发和生产用不同的 Compose 项目名以隔离数据卷；同时运行时还需设置不同的 `PORT`：
+
+```bash
+NANOFISH_VERSION=dev docker compose -p nanofish-dev --env-file .env.prod \
+  -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 ```
 
 `docker compose` 会同时启动：
@@ -205,9 +215,10 @@ pnpm ehtag:force  # 强制重新下载
 ## 开发
 
 ```bash
-uv run ruff check src
-uv run ruff format src
-uv run pyright
+uv sync --frozen --extra dev
+uv run --no-sync ruff check src
+uv run --no-sync pyright
+uv run --no-sync python -m pytest -q
 ```
 
 ## 文档
