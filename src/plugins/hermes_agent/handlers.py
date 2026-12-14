@@ -133,7 +133,7 @@ async def handle_agent(
             "用法：/agent [@profile] <消息>（可引用一条消息附加文本或文件）",
         )
 
-    quota = consume_quota(event, "agent")
+    quota = await consume_quota(event, "agent")
     if not quota.allowed:
         await agent.finish(quota.message or "请求过于频繁，请稍后再试")
 
@@ -177,7 +177,7 @@ async def handle_agent_reply(bot: Bot, event: MessageEvent) -> None:
     if record is None:
         return
 
-    quota = consume_quota(event, "agent")
+    quota = await consume_quota(event, "agent")
     if not quota.allowed:
         await agent_reply.send(
             reply_to_event(event, quota.message or "请求过于频繁，请稍后再试"),

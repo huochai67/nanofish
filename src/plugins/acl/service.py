@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from functools import cache
 
 from nonebot import get_driver
@@ -15,7 +16,7 @@ from nonebot.permission import Permission
 from src.plugin_config import get_yaml_plugin_config
 
 from .config import Config, PluginPolicy
-from .quota import QuotaResult, quota_tracker
+from .quota import QuotaResult, evaluate_quota
 from .registry import get_spec
 from .roles import Role
 from .store import acl_store
@@ -160,51 +161,51 @@ def quota_limits(
     return daily, cooldown, per_minute
 
 
-def check_quota(
+async def _quota(
     event: MessageEvent,
     command: str,
-    config: Config | None = None,
+    config: Config | None,
+    *,
+    reserve: bool,
 ) -> QuotaResult:
-    """Check quota/cooldown without consuming."""
     limits = quota_limits(command, config)
     if limits is None:
-        return QuotaResult(allowed=True, used=0, limit=0, remaining=-1)
+        return QuotaResult(allowed=True, remaining=-1)
 
     daily, cooldown, per_minute = limits
     user_id = get_user_id(event)
-    return quota_tracker.check(
+    return await asyncio.to_thread(
+        evaluate_quota,
+        acl_store.path,
         command=command,
         user_id=user_id,
         daily_limit=daily,
         cooldown=cooldown,
         per_minute=per_minute,
         unlimited=is_superuser(user_id),
+        reserve=reserve,
     )
 
 
-def consume_quota(
+async def check_quota(
     event: MessageEvent,
     command: str,
     config: Config | None = None,
 ) -> QuotaResult:
-    """Atomically reserve quota before invoking a costly command."""
-    limits = quota_limits(command, config)
-    if limits is None:
-        return QuotaResult(allowed=True, used=0, limit=0, remaining=-1)
-
-    daily, cooldown, per_minute = limits
-    user_id = get_user_id(event)
-    return quota_tracker.consume(
-        command=command,
-        user_id=user_id,
-        daily_limit=daily,
-        cooldown=cooldown,
-        per_minute=per_minute,
-        unlimited=is_superuser(user_id),
-    )
+    """Preview limits without reserving. Always await consume_quota before use."""
+    return await _quota(event, command, config, reserve=False)
 
 
-def ensure_quota(
+async def consume_quota(
+    event: MessageEvent,
+    command: str,
+    config: Config | None = None,
+) -> QuotaResult:
+    """Recheck and atomically reserve one use, returning pre-reservation usage."""
+    return await _quota(event, command, config, reserve=True)
+
+
+async def ensure_quota(
     event: MessageEvent,
     command: str,
     config: Config | None = None,
@@ -213,7 +214,7 @@ def ensure_quota(
     Check quota; if allowed, consume one use and return None.
     If denied, return user-facing message (do not consume).
     """
-    result = consume_quota(event, command, config)
+    result = await consume_quota(event, command, config)
     if not result.allowed:
         return result.message or "额度不足"
     return None

@@ -49,6 +49,8 @@ docker/          # 容器启动脚本
 - 运行时可用 `/auth group enable|disable|reset` 覆盖单群
 - 自动图片验证通过 `acl.plugins` 中的 `c2pa` 单独设定最低角色；自动链接解析和音频命令共用 `parser` 权限。无权限时不触发对应处理，也不拦截其他插件。
 
+角色覆盖、黑名单、群开关和配额存放在 localstore 的 `acl/acl.sqlite3`。首次初始化时从同目录的 `state.json`（旧版 `users.json`）和 `quotas.json` 导入，保留旧文件但不再同步。升级前请备份；回滚旧版时使用升级前的备份。每日额度按 UTC 零点重置。
+
 配额（superuser 不限）：
 
 - `/draw` 默认 5 次/日、冷却 60s

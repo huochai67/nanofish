@@ -129,7 +129,7 @@ async def handle_function(
     event: MessageEvent,
     arg: Message = CommandArg(),
 ) -> None:
-    quota = check_quota(event, "eh")
+    quota = await check_quota(event, "eh")
     if not quota.allowed:
         await ehsearch.finish(reply_to_event(event, quota.message or "额度不足"))
         return
@@ -144,9 +144,11 @@ async def handle_function(
     logger.info(f"searching {search}")
     processing = await send_processing_reply(ehsearch, bot, event, "正在搜索，请稍候…")
     try:
-        quota = consume_quota(event, "eh")
+        quota = await consume_quota(event, "eh")
         if not quota.allowed:
-            await ehsearch.finish(reply_to_event(event, quota.message or "额度不足"))
+            await finish_processing_reply(
+                ehsearch, processing, event, quota.message or "额度不足"
+            )
             return
         result = await ehapi.search(title=search, size=3)
         logger.debug(result)

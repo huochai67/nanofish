@@ -14,7 +14,6 @@ require("utils")
 from ..utils import reply_to_event
 from . import commands as auth_cmds
 from .config import Config
-from .quota import quota_tracker
 from .registry import QuotaDefaults, register_command, registered_commands
 from .roles import ROLE_ORDER, Role
 from .service import (
@@ -46,14 +45,13 @@ __plugin_meta__ = PluginMetadata(
 )
 
 register_command("auth", default_role=Role.ADMIN)
-acl_store.load()
-quota_tracker.load()
 
 
 @get_driver().on_startup
-async def _log_acl_config() -> None:
+async def _start_acl() -> None:
     # Parsing here (not at import) guarantees every plugin has registered.
     config = get_config()
+    await acl_store.load()
     logger.info(
         "[acl] loaded "
         f"(admins={list(config.acl_admins)}, "
@@ -61,6 +59,11 @@ async def _log_acl_config() -> None:
         f"private={config.acl_allow_private}, "
         f"commands={', '.join(spec.name for spec in registered_commands())})"
     )
+
+
+@get_driver().on_shutdown
+async def _close_acl() -> None:
+    await acl_store.close()
 
 
 auth = on_command("auth", priority=5, block=True)

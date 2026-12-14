@@ -194,8 +194,8 @@ def test_unknown_selector_finishes_before_quota(
     expected: str,
 ) -> None:
     finish = AsyncMock()
-    check_quota = Mock()
-    consume_quota = Mock()
+    check_quota = AsyncMock()
+    consume_quota = AsyncMock()
     processing = AsyncMock()
     get_reply = AsyncMock()
     monkeypatch.setattr(llm, "config", _config())
@@ -308,8 +308,8 @@ def test_over_reference_limit_finishes_before_quota(
     monkeypatch: MonkeyPatch,
 ) -> None:
     finish = AsyncMock()
-    check_quota = Mock()
-    consume_quota = Mock()
+    check_quota = AsyncMock()
+    consume_quota = AsyncMock()
     processing = AsyncMock()
     get_reply = AsyncMock(return_value=None)
     monkeypatch.setattr(llm, "config", _config())
@@ -362,8 +362,8 @@ def test_unsupported_capability_finishes_before_quota(
     expected: str,
 ) -> None:
     finish = AsyncMock()
-    check_quota = Mock()
-    consume_quota = Mock()
+    check_quota = AsyncMock()
+    consume_quota = AsyncMock()
     processing = AsyncMock()
     get_reply = AsyncMock(return_value=None)
     profile = _image_profiles()["dall-e"].model_copy(

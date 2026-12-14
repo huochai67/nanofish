@@ -2,6 +2,7 @@ import asyncio
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 from nonebot.adapters.onebot.v11 import Message
 from nonebot.exception import FinishedException
@@ -148,7 +149,7 @@ def _patch(
     monkeypatch.setattr(
         handlers,
         "consume_quota",
-        lambda *_args, **_kwargs: QuotaResult(allowed=True),
+        AsyncMock(return_value=QuotaResult(allowed=True)),
     )
 
     async def fake_render(template: str, chat_data: dict[str, Any]) -> Message:

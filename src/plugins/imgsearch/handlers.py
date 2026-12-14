@@ -50,7 +50,7 @@ async def _resolve_image_url(bot: Bot, event: MessageEvent) -> str | None:
 
 async def _search(event: MessageEvent, image_url: str) -> Message | str:
     image, content_type = await search_client.download_image(image_url)
-    quota = consume_quota(event, "imgsearch")
+    quota = await consume_quota(event, "imgsearch")
     if not quota.allowed:
         return quota.message or "额度不足"
     results, errors, notes = await search_client.search(image, content_type)
@@ -59,7 +59,7 @@ async def _search(event: MessageEvent, image_url: str) -> Message | str:
 
 @imgsearch.handle()
 async def handle_imgsearch(bot: Bot, event: MessageEvent) -> None:
-    quota = check_quota(event, "imgsearch")
+    quota = await check_quota(event, "imgsearch")
     if not quota.allowed:
         await imgsearch.finish(reply_to_event(event, quota.message or "额度不足"))
 

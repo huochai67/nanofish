@@ -58,7 +58,7 @@ AI_UNLIKELY_THRESHOLD = 0.2
 
 
 async def _consume_quota_or_finish(event: MessageEvent) -> None:
-    quota = consume_quota(event, "genai")
+    quota = await consume_quota(event, "genai")
     if not quota.allowed:
         await genai.finish(reply_to_event(event, quota.message or "额度不足"))
 
@@ -98,7 +98,7 @@ async def handle_received_images(bot: Bot, event: MessageEvent) -> None:
 
 @genai.handle()
 async def handle_function(bot: Bot, event: MessageEvent) -> None:
-    quota = check_quota(event, "genai")
+    quota = await check_quota(event, "genai")
     if not quota.allowed:
         await genai.finish(reply_to_event(event, quota.message or "额度不足"))
 

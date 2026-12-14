@@ -100,7 +100,7 @@ async def _resolve_draw_request(
 
 
 async def _consume_draw_quota_or_finish(event: MessageEvent) -> None:
-    quota = consume_quota(event, "draw")
+    quota = await consume_quota(event, "draw")
     if not quota.allowed:
         await draw.finish(
             reply_to_event(event, quota.message or "额度不足"), at_sender=True
@@ -167,7 +167,7 @@ async def handle_draw(
         if await _finish_if_invalid_draw_request(event, image_urls, profile):
             return
 
-        quota = check_quota(event, "draw")
+        quota = await check_quota(event, "draw")
         if not quota.allowed:
             await draw.finish(
                 reply_to_event(event, quota.message or "额度不足"), at_sender=True

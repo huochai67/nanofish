@@ -73,7 +73,7 @@ async def cmd_whoami(matcher: Matcher, event: MessageEvent) -> None:
     ]
     commands = sorted(quota_commands())
     for cmd in commands:
-        q = check_quota(event, cmd)
+        q = await check_quota(event, cmd)
         if q.limit > 0:
             lines.append(f"/{cmd} 今日 {q.used}/{q.limit}")
         elif is_superuser(uid):
@@ -92,7 +92,7 @@ async def cmd_quota(matcher: Matcher, event: MessageEvent, rest: list[str]) -> N
             reply_to_event(event, f"用法: /auth quota [{'|'.join(commands)}]")
         )
         return
-    q = check_quota(event, cmd)
+    q = await check_quota(event, cmd)
     if is_superuser(get_user_id(event)):
         await matcher.finish(reply_to_event(event, f"/{cmd}: superuser 无限制"))
         return
@@ -134,21 +134,19 @@ async def cmd_list(matcher: Matcher, event: MessageEvent) -> None:
         lines.append(
             "env blacklist: " + ", ".join(str(x) for x in config.acl_blacklist)
         )
-    state = acl_store.state
+    state = await acl_store.snapshot()
     if state.users:
         lines.append("用户覆盖:")
-        for uid, ov in sorted(state.users.items()):
-            if ov.role is not None:
-                lines.append(f"  {uid}: {ov.role.label()}")
+        for uid, role in sorted(state.users.items()):
+            lines.append(f"  {uid}: {role.label()}")
     if state.blacklist:
         banned = ", ".join(str(x) for x in sorted(state.blacklist))
         lines.append(f"运行时黑名单: {banned}")
     if state.groups:
         lines.append("群覆盖:")
-        for gid, ov in sorted(state.groups.items()):
-            if ov.enabled is not None:
-                flag = "enable" if ov.enabled else "disable"
-                lines.append(f"  {gid}: {flag}")
+        for gid, enabled in sorted(state.groups.items()):
+            flag = "enable" if enabled else "disable"
+            lines.append(f"  {gid}: {flag}")
     if config.acl_allowed_groups:
         lines.append(
             "群白名单: " + ", ".join(str(x) for x in config.acl_allowed_groups)
@@ -203,7 +201,7 @@ async def cmd_set(
     if not is_superuser(actor) and role is Role.ADMIN:
         await matcher.finish(reply_to_event(event, "只有 superuser 可授予 admin"))
         return
-    acl_store.set_user_role(uid, role)
+    await acl_store.set_user_role(uid, role)
     await matcher.finish(reply_to_event(event, f"已设置 {uid} -> {role.label()}"))
 
 
@@ -215,7 +213,7 @@ async def cmd_unset(matcher: Matcher, event: MessageEvent, rest: list[str]) -> N
     if uid is None:
         await matcher.finish(reply_to_event(event, "无法解析目标 QQ"))
         return
-    acl_store.set_user_role(uid, None)
+    await acl_store.set_user_role(uid, None)
     await matcher.finish(reply_to_event(event, f"已清除 {uid} 的角色覆盖"))
 
 
@@ -230,7 +228,7 @@ async def cmd_ban(matcher: Matcher, event: MessageEvent, rest: list[str]) -> Non
     if is_superuser(uid):
         await matcher.finish(reply_to_event(event, "不能拉黑 superuser"))
         return
-    acl_store.ban(uid)
+    await acl_store.ban(uid)
     await matcher.finish(reply_to_event(event, f"已拉黑 {uid}"))
 
 
@@ -242,7 +240,7 @@ async def cmd_unban(matcher: Matcher, event: MessageEvent, rest: list[str]) -> N
     if uid is None:
         await matcher.finish(reply_to_event(event, "无法解析目标 QQ"))
         return
-    acl_store.unban(uid)
+    await acl_store.unban(uid)
     await matcher.finish(reply_to_event(event, f"已解除拉黑 {uid}"))
 
 
@@ -271,12 +269,12 @@ async def cmd_group(
         await matcher.finish(reply_to_event(event, "请指定群号，或在群内执行"))
         return
     if action == "enable":
-        acl_store.set_group_enabled(gid, enabled=True)
+        await acl_store.set_group_enabled(gid, enabled=True)
         await matcher.finish(reply_to_event(event, f"群 {gid} 已启用（覆盖）"))
         return
     if action == "disable":
-        acl_store.set_group_enabled(gid, enabled=False)
+        await acl_store.set_group_enabled(gid, enabled=False)
         await matcher.finish(reply_to_event(event, f"群 {gid} 已禁用"))
         return
-    acl_store.set_group_enabled(gid, enabled=None)
+    await acl_store.set_group_enabled(gid, enabled=None)
     await matcher.finish(reply_to_event(event, f"群 {gid} 已恢复全局策略"))
