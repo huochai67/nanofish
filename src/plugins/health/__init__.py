@@ -2,22 +2,19 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 import httpx
-from nonebot import get_bots, get_plugin, on_command, require
+from nonebot import get_bots, get_plugin, get_plugin_config, on_command, require
 from nonebot.adapters.onebot.v11 import Bot, MessageEvent
 from nonebot.exception import FinishedException
 from nonebot.plugin import PluginMetadata
 
 from src.plugin_config import get_yaml_plugin_config
-from src.proxy import get_http_proxy_for_url
+from src.services.renderer import RendererConfig
 
 from .config import Config
 
 require("acl")
-require("app")
 require("utils")
 from ..acl import Role, register_command, require_command
-from ..app import client as app_client
-from ..app import config as app_config
 from ..utils import (
     finish_processing_reply,
     get_globalconfig,
@@ -29,12 +26,13 @@ from ..utils import (
 
 __plugin_meta__ = PluginMetadata(
     name="health",
-    description="深度健康检查（Bot / Playwright / 前端 / 配置依赖）",
+    description="深度健康检查（Bot / 截图服务 / 配置依赖）",
     usage="/health",
     config=Config,
 )
 
 config: Config = get_yaml_plugin_config(Config, "health")
+app_config = get_plugin_config(RendererConfig)
 
 register_command("health", default_role=Role.SUPERUSER)
 health = on_command(
@@ -74,35 +72,19 @@ def check_bots() -> CheckResult:
     return CheckResult("Bot", Status.OK, f"{len(bots)} 个连接 ({ids})")
 
 
-def check_playwright() -> CheckResult:
-    browser = app_client.browser
-    context = app_client.context
-    if browser is None or context is None:
-        return CheckResult("Playwright", Status.FAIL, "browser/context 未初始化")
-    try:
-        connected = browser.is_connected()
-    except Exception as e:  # noqa: BLE001
-        return CheckResult("Playwright", Status.FAIL, f"无法查询连接状态: {e}")
-    if not connected:
-        return CheckResult("Playwright", Status.FAIL, "browser 未连接")
-    return CheckResult("Playwright", Status.OK, "browser 已连接")
-
-
 async def check_frontend() -> CheckResult:
     base = app_config.app_api_base.rstrip("/")
     if not base:
-        return CheckResult("前端", Status.FAIL, "APP_API_BASE 未配置")
+        return CheckResult("截图服务", Status.FAIL, "APP_API_BASE 未配置")
     try:
         async with httpx.AsyncClient(
-            proxy=get_http_proxy_for_url(base),
-            timeout=config.health_http_timeout,
-            follow_redirects=True,
+            trust_env=False, timeout=config.health_http_timeout
         ) as http:
-            response = await http.get(base)
+            response = await http.get(f"{base}/healthz")
         if get_globalconfig().http_trace:
             log_http_trace("health", response)
         return CheckResult(
-            "前端",
+            "截图服务",
             Status.OK if response.is_success else Status.FAIL,
             (
                 f"HTTP {response.status_code} ({base})"
@@ -111,7 +93,7 @@ async def check_frontend() -> CheckResult:
             ),
         )
     except httpx.HTTPError as e:
-        return CheckResult("前端", Status.FAIL, http_error_message(e))
+        return CheckResult("截图服务", Status.FAIL, http_error_message(e))
 
 
 def _plugin_config(
@@ -159,9 +141,7 @@ async def check_eh_tags() -> CheckResult:
     url = f"{base}/ehtag-dict.json"
     try:
         async with httpx.AsyncClient(
-            proxy=get_http_proxy_for_url(url),
-            timeout=config.health_http_timeout,
-            follow_redirects=True,
+            trust_env=False, timeout=config.health_http_timeout
         ) as http:
             response = await http.get(url)
         if get_globalconfig().http_trace:
@@ -213,7 +193,6 @@ async def handle_function(bot: Bot, event: MessageEvent) -> None:
     try:
         results: list[CheckResult] = [
             check_bots(),
-            check_playwright(),
             await check_frontend(),
             check_llm(),
             await check_eh_tags(),

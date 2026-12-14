@@ -5,7 +5,6 @@ from nonebot.plugin import PluginMetadata, inherit_supported_adapters
 
 require("nonebot_plugin_alconna")
 require("nonebot_plugin_uninfo")
-require("app")
 require("acl")
 
 from .config import Config, pconfig

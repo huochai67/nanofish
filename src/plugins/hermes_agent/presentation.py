@@ -6,7 +6,8 @@ from typing import TYPE_CHECKING
 
 from nonebot import logger
 
-from ..app import app_chat_image_cq
+from src.adapters.render import render_message
+
 from ..utils import reply_to_event
 from .client import (
     HermesAuthError,
@@ -99,7 +100,7 @@ async def send_reply(
         ],
     }
     try:
-        rendered = await app_chat_image_cq(chat_data)
+        rendered = await render_message("chat", chat_data)
     except Exception as exc:  # noqa: BLE001
         logger.warning(
             "[hermes_agent] chat screenshot failed ({}); falling back to text",

@@ -6,7 +6,6 @@ from nonebot.plugin import PluginMetadata
 from .config import Config
 
 require("acl")
-require("app")
 require("utils")
 require("nonebot_plugin_localstore")
 

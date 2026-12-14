@@ -6,7 +6,7 @@ from typing import Any
 from nonebot_plugin_alconna.uniseg import Text
 from pytest import MonkeyPatch
 
-from src.plugins.app import BrowserUnavailableError
+from src.services.renderer import RenderError
 from src.plugins.media_parser import delivery
 from src.plugins.media_parser.delivery import _normalize_image_url, _result_data
 from src.plugins.media_parser.parsers.base import BaseParser
@@ -234,11 +234,11 @@ def test_delivery_always_appends_urls_to_rendered_reply(
     )
 
 
-def test_card_falls_back_to_text_without_playwright(
+def test_card_falls_back_to_text_without_renderer(
     monkeypatch: MonkeyPatch,
 ) -> None:
     async def unavailable(_result: ParseResult) -> bytes:
-        raise BrowserUnavailableError("Playwright 未安装")
+        raise RenderError("截图服务不可用")
 
     monkeypatch.setattr(delivery, "_render_card", unavailable)
     result = ParseResult(

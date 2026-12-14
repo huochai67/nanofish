@@ -320,7 +320,7 @@ def test_imgsearch_fallback_keeps_results_warnings_and_source_errors() -> None:
     image = io.BytesIO()
     Image.new("RGB", (1, 1)).save(image, format="PNG")
     with patch(
-        "src.plugins.imgsearch.presentation.app_imgsearch_image_cq",
+        "src.plugins.imgsearch.presentation.render_message",
         side_effect=RuntimeError("browser unavailable"),
     ):
         reply = asyncio.run(

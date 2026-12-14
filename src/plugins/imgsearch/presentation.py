@@ -11,7 +11,7 @@ from nonebot import logger
 from nonebot.exception import FinishedException
 from PIL import Image, ImageOps
 
-from ..app import app_imgsearch_image_cq
+from src.adapters.render import render_message
 
 if TYPE_CHECKING:
     from nonebot.adapters.onebot.v11 import Message
@@ -78,7 +78,8 @@ async def render_results(
     if not results and not errors and not notes:
         return "未找到匹配结果"
     try:
-        return await app_imgsearch_image_cq(
+        return await render_message(
+            "imgsearch",
             {
                 "image": await asyncio.to_thread(_preview_data_url, image),
                 "results": [

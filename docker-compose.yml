@@ -6,12 +6,20 @@ services:
     build:
       context: ./app
       dockerfile: Dockerfile
-    ports:
-      - "${FRONTEND_PORT:-3000}:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    shm_size: 256mb
     environment:
       NODE_ENV: production
       PORT: 3000
       HOSTNAME: 0.0.0.0
+      APP_RENDER_CONCURRENCY: ${APP_RENDER_CONCURRENCY:-2}
+      APP_RENDER_MAX_PENDING: ${APP_RENDER_MAX_PENDING:-20}
+      APP_PAGE_TIMEOUT_MS: ${APP_PAGE_TIMEOUT_MS:-30000}
+      APP_VIEWPORT_WIDTH: ${APP_VIEWPORT_WIDTH:-720}
+      APP_VIEWPORT_HEIGHT: ${APP_VIEWPORT_HEIGHT:-768}
+      PROXY: ${PROXY:-${HTTP_PROXY:-${HTTPS_PROXY:-}}}
+      NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,::1}
     restart: always
 
   nanofish:

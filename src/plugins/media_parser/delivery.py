@@ -9,7 +9,7 @@ import aiofiles
 from nonebot import logger
 from nonebot_plugin_alconna.uniseg import Text
 
-from ..app import BrowserUnavailableError, app_parser_image
+from src.services.renderer import RenderError, render
 from .config import pconfig
 from .exception import (
     DeliveryFailure,
@@ -149,7 +149,7 @@ async def _render_card(result: ParseResult) -> bytes:
         "result": await _result_data(result),
         "maxGridImages": _MAX_GRID_IMAGES,
     }
-    return await app_parser_image(payload)
+    return await render("parser", payload)
 
 
 async def _save_image(raw: bytes) -> Path:
@@ -164,8 +164,8 @@ async def _card_segment(result: ParseResult):
     if image_path is None or not image_path.exists():
         try:
             image_raw = await _render_card(result)
-        except BrowserUnavailableError as error:
-            logger.warning(f"Playwright 不可用，改发文字卡片: {error}")
+        except RenderError as error:
+            logger.warning(f"截图服务不可用，改发文字卡片: {error}")
             return Text(_text_card(result))
         image_path = await _save_image(image_raw)
         result.render_image = image_path
@@ -175,7 +175,7 @@ async def _card_segment(result: ParseResult):
 
 
 def _text_card(result: ParseResult) -> str:
-    """Playwright 不可用时的纯文本卡片"""
+    """截图服务不可用时的纯文本卡片"""
     lines: list[str] = []
     if result.title:
         lines.append(f"【{result.title}】")

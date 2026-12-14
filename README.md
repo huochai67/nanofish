@@ -16,7 +16,6 @@ docker/          # 容器启动脚本
 |------|------|------|
 | `acl` | `/auth` | 角色权限、群范围、日配额/冷却、每命令限流、运行时授权 |
 | `llm` | `/draw [@模型] <描述>` | 多档案 OpenAI 兼容文生图/图生图（默认 user + 日配额） |
-| `app` | — | Playwright 截图（长驻 browser + context，聊天与页面数据 page 注入；`browser` extra，缺失时回退文字） |
 | `ehsearch` | `/eh <书名>` 或回复后 `/eh` | E-Hentai 搜索，结果 HTML 截图回传（默认 admin + 配额） |
 | `imgsearch` | `/imgsearch` | 回复或附带图片反向搜索 SauceNAO；可选 Soutubot（默认 user + 配额） |
 | `genai_detect` | `/genai` | 自动验证所有接收图片的内嵌可信 C2PA 凭证（需 `c2pa` extra，缺失时跳过）；`/genai` 使用 Sightengine 检测（默认 user + 配额） |
@@ -107,10 +106,8 @@ agent:
 ### 1. 后端
 
 ```bash
-# 安装依赖（uv）。Playwright / c2pa-python 仅发布 manylinux(musl 不支持) 轮子：
-# glibc 平台安装完整功能；musl 平台（如 Alpine）使用 `uv sync` 跳过这两个 extra，
-# 截图回退为文字卡片，C2PA 校验标记为 unsupported，完整功能请使用 Docker。
-uv sync --extra browser --extra c2pa
+# C2PA 需要 glibc；musl 环境使用 uv sync 跳过此 extra。
+uv sync --extra c2pa
 
 # 复制并填写运行环境与业务配置
 cp .env.example .env
@@ -128,7 +125,7 @@ pnpm install
 pnpm dev   # 默认 http://localhost:3000
 ```
 
-将 `APP_API_BASE` 指向该地址。
+将 Bot 的 `APP_API_BASE` 指向该地址。截图服务需要 Chromium（默认 `/usr/bin/chromium`，可在前端进程设置 `APP_CHROMIUM_PATH`）。仅向受信的内部网络提供服务，浏览器和 Bot 分别配置代理。`APP_RENDER_CONCURRENCY` 默认 2，`APP_RENDER_MAX_PENDING` 默认 20，设为 0 则不排队。`APP_PAGE_TIMEOUT_MS` 含排队时间。队列满、数据无效、超时或截图失败时，Bot 回退文字，不发送预览示例。
 
 ### 3. Docker
 
@@ -167,8 +164,8 @@ docker compose up -d --build
 
 | 服务 | 说明 | 端口 |
 |------|------|------|
-| `nonebot` | 机器人 + Playwright Chromium + FFmpeg | `PORT`（默认 8080） |
-| `frontend` | Next.js 截图页 | `FRONTEND_PORT`（默认 3000） |
+| `nanofish` | 机器人、FFmpeg、yt-dlp + Node | `PORT`（默认 8080） |
+| `nanofish-frontend` | Next.js、Chromium、内部截图 API | 仅 Compose 内部网络 |
 | `flaresolverr` | Cloudflare 验证 cookie 获取服务 | 仅 Compose 内部网络 |
 
 容器内 `APP_API_BASE` 固定为 `http://nanofish-frontend:3000`（compose 覆盖 `.env.prod`）。Compose 会将宿主机 `config.yaml` 以只读方式挂载到容器；缺少 `.env.prod` 或 `config.yaml` 时无法启动。
@@ -183,7 +180,7 @@ docker compose up -d --build
 | `SUPERUSERS` | 超级用户 QQ 列表 |
 | `acl_*` | `config.yaml` 中的权限、群白名单与配额 |
 | `parser_*` | `config.yaml` 中的链接解析媒体限制、平台禁用、可选 cookie/代理 |
-| `APP_API_BASE` | 前端 base URL |
+| `APP_API_BASE` | 内部截图服务 URL；此连接不经过外部代理 |
 | `image_default_model` / `image_models` | `config.yaml` 中的 `/draw` 默认档案与 OpenAI 兼容生图档案映射（每个档案独立配置 `model`、`api_key`、`api_base`、`capabilities`、`size`、`response_format`、`timeout`） |
 | `sightengine_api_user` / `sightengine_api_secret` / `c2pa_*` | `config.yaml` 中的 AI 图检测凭证和内嵌 C2PA 校验限制 |
 | `eh_ipb_*` / `eh_sk` / `eh_igneous` | `config.yaml` 中的 ExHentai cookie |

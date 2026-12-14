@@ -151,12 +151,13 @@ def _patch(
         lambda *_args, **_kwargs: QuotaResult(allowed=True),
     )
 
-    async def fake_chat_image_cq(chat_data: dict[str, Any]) -> Message:
+    async def fake_render(template: str, chat_data: dict[str, Any]) -> Message:
+        assert template == "chat"
         if rendered_calls is not None:
             rendered_calls.append(chat_data)
         return Message("[CQ:image,file=base64://AAA]")
 
-    monkeypatch.setattr(presentation, "app_chat_image_cq", fake_chat_image_cq)
+    monkeypatch.setattr(presentation, "render_message", fake_render)
 
 
 def test_auth_message_distinguishes_missing_profile_key() -> None:
@@ -423,11 +424,11 @@ def test_handler_renders_assistant_reply_and_falls_back_to_text(
         ]
         assert "[CQ:image,file=base64://AAA]" in str(bot.sent[-1])
 
-        async def failing_chat_image_cq(_chat_data: dict[str, Any]) -> Message:
-            msg = "playwright unavailable"
+        async def failing_render(_template: str, _chat_data: dict[str, Any]) -> Message:
+            msg = "renderer unavailable"
             raise RuntimeError(msg)
 
-        monkeypatch.setattr(presentation, "app_chat_image_cq", failing_chat_image_cq)
+        monkeypatch.setattr(presentation, "render_message", failing_render)
         fallback_bot = _FakeBot(start_id=2000)
         await _invoke(
             fallback_bot,

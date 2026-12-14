@@ -10,13 +10,13 @@ from nonebot.exception import FinishedException
 from nonebot.params import CommandArg
 from nonebot.plugin import PluginMetadata
 
+from src.adapters.render import render_message
 from src.plugin_config import get_yaml_plugin_config
 
 from .config import Config
 from .ehapi import EhAPI, EhMetaData
 
 require("acl")
-require("app")
 require("utils")
 from ..acl import (
     QuotaDefaults,
@@ -26,7 +26,6 @@ from ..acl import (
     register_command,
     require_command,
 )
-from ..app import app_eh_image_cq
 from ..utils import (
     HttpRequestError,
     finish_processing_reply,
@@ -158,7 +157,7 @@ async def handle_function(
 
         payload = await build_eh_payload(search, result)
         try:
-            image = await app_eh_image_cq(payload)
+            image = await render_message("eh", payload)
         except FinishedException:
             raise
         except Exception:  # noqa: BLE001
