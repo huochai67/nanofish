@@ -7,8 +7,6 @@ from msgspec.json import Decoder
 from nonebot.rule import Rule
 from nonebot.params import Depends
 from nonebot.typing import T_State
-from nonebot.matcher import Matcher
-from nonebot.plugin.on import get_matcher_source
 from nonebot_plugin_alconna.uniseg import Hyper, UniMsg
 
 
@@ -153,14 +151,3 @@ class KeywordRegexRule:
 
 def keyword_regex(*args: tuple[str, str | re.Pattern[str]]) -> Rule:
     return Rule(KeywordRegexRule(KeyPatternList(*args)))
-
-
-def on_keyword_regex(*args: tuple[str, str | re.Pattern[str]], priority: int = 5) -> type[Matcher]:
-    matcher = Matcher.new(
-        "message",
-        keyword_regex(*args),
-        priority=priority,
-        block=True,
-        source=get_matcher_source(1),
-    )
-    return matcher

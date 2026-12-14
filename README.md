@@ -36,7 +36,7 @@ docker/          # 容器启动脚本
 
 | 默认门槛 | 命令 |
 |----------|------|
-| guest | `/jrrp` |
+| guest | `/jrrp`、自动图片验证（`c2pa`） |
 | user | `/draw`、`/genai`、`/imgsearch`、`/agent`、链接解析、`/bm` |
 | admin | `/eh`、`/auth` 管理子命令 |
 | superuser | `/health` |
@@ -48,6 +48,7 @@ docker/          # 容器启动脚本
 - `acl.acl_allowed_groups`：群白名单（空=不限制；对所有角色生效）
 - `acl.acl_allow_private`：是否允许私聊（对所有角色生效）
 - 运行时可用 `/auth group enable|disable|reset` 覆盖单群
+- 自动图片验证通过 `acl.plugins` 中的 `c2pa` 单独设定最低角色；自动链接解析和音频命令共用 `parser` 权限。无权限时不触发对应处理，也不拦截其他插件。
 
 配额（superuser 不限）：
 

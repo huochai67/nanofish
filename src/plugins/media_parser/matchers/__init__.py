@@ -2,12 +2,13 @@ import re
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
-from nonebot import get_driver, logger, on_command
+from nonebot import get_driver, logger, on_command, on_message
 from nonebot.adapters import Message
 from nonebot.exception import MatcherException
 from nonebot.params import CommandArg
 from nonebot_plugin_alconna.uniseg import File, Video, Voice
 
+from ...acl import Role, register_command, require_command
 from ..config import pconfig
 from ..delivery import collect_parse_messages
 from ..exception import DeliveryFailure, ParseException, TipException, format_parse_error
@@ -15,7 +16,10 @@ from ..helper import UniHelper, UniMessage
 from ..parsers import BaseParser, BilibiliParser, ParseResult
 from ..queue import parser_queue
 from ..utils import LimitedSizeDict
-from .rule import Searched, SearchResult, on_keyword_regex
+from .rule import Searched, SearchResult, keyword_regex
+
+register_command("parser", default_role=Role.USER)
+_parser_permission = require_command("parser")
 
 
 def _get_enabled_parser_classes() -> list[type[BaseParser]]:
@@ -57,7 +61,12 @@ def register_parser_matcher() -> None:
     logger.info(f"启用平台: {', '.join(sorted(enabled_platforms))}")
 
     patterns = [p for _cls in enabled_classes for p in _cls._key_patterns]
-    matcher = on_keyword_regex(*patterns)
+    matcher = on_message(
+        rule=keyword_regex(*patterns),
+        permission=_parser_permission,
+        priority=5,
+        block=True,
+    )
     matcher.append_handler(parser_handler)
 
 
@@ -136,7 +145,7 @@ async def parser_handler(
     await _send_messages(prepared.messages)
 
 
-@on_command("bm", priority=3, block=True).handle()
+@on_command("bm", permission=_parser_permission, priority=3, block=True).handle()
 @UniHelper.with_processing_reply
 async def _(message: Message = CommandArg()):
     text = message.extract_plain_text()
@@ -171,7 +180,7 @@ from ..download import yt_dlp_downloader
 if yt_dlp_downloader is not None:
     from ..parsers import YouTubeParser
 
-    @on_command("ym", priority=3, block=True).handle()
+    @on_command("ym", permission=_parser_permission, priority=3, block=True).handle()
     @UniHelper.with_processing_reply
     async def _(message: Message = CommandArg()):
         text = message.extract_plain_text()

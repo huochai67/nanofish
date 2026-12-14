@@ -50,7 +50,8 @@ genai = on_command(
     permission=require_command("genai"),
 )
 
-c2pa_monitor = on_message(priority=1, block=False)
+register_command("c2pa", default_role=Role.GUEST)
+c2pa_monitor = on_message(permission=require_command("c2pa"), priority=1, block=False)
 
 AI_LIKELY_THRESHOLD = 0.8
 AI_UNLIKELY_THRESHOLD = 0.2

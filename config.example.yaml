@@ -20,6 +20,9 @@ acl:
       quota_daily: 5
       rate_limit_per_minute: 0
       cooldown: 60
+    # 自动图片验证与 /genai 分开授权，同样遵守群、私聊范围与黑名单。
+    - name: c2pa
+      permission: guest
     - name: genai
       permission: user
       quota_daily: 20
