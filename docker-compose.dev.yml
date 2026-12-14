@@ -1,12 +1,11 @@
 services:
   nanofish:
     build: .
-    pull_policy: build
+    pull_policy: never
     volumes:
       - ./src:/app/src:ro
 
   nanofish-frontend:
-    build: ./app
-    pull_policy: build
+    pull_policy: never
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"

@@ -1,16 +1,16 @@
+x-image: &image ${NANOFISH_IMAGE:-ghcr.io/huochai67/nanofish}:${NANOFISH_VERSION:?Set NANOFISH_VERSION to a release or commit tag}
 x-config-host: &config-host ${HOST:-0.0.0.0}
 x-config-port: &config-port ${PORT:-8080}
 
 services:
   nanofish-frontend:
-    image: ${NANOFISH_IMAGE:-ghcr.io/huochai67/nanofish}-app:${NANOFISH_VERSION:?Set NANOFISH_VERSION to a release or commit tag}
+    image: *image
+    command: ["renderer"]
     extra_hosts:
       - "host.docker.internal:host-gateway"
     shm_size: 256mb
     environment:
-      NODE_ENV: production
       PORT: 3000
-      HOSTNAME: 0.0.0.0
       APP_RENDER_CONCURRENCY: ${APP_RENDER_CONCURRENCY:-2}
       APP_RENDER_MAX_PENDING: ${APP_RENDER_MAX_PENDING:-20}
       APP_PAGE_TIMEOUT_MS: ${APP_PAGE_TIMEOUT_MS:-30000}
@@ -21,7 +21,8 @@ services:
     restart: always
 
   nanofish:
-    image: ${NANOFISH_IMAGE:-ghcr.io/huochai67/nanofish}:${NANOFISH_VERSION:?Set NANOFISH_VERSION to a release or commit tag}
+    image: *image
+    command: ["bot"]
     ports:
       - "${BOT_BIND_IP:-127.0.0.1}:${PORT:-8080}:${PORT:-8080}"
     extra_hosts:

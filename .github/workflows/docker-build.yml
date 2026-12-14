@@ -65,7 +65,7 @@ jobs:
   build:
     needs: [bot-checks, renderer-checks]
     if: github.event_name != 'pull_request'
-    name: Build ${{ matrix.image }} (${{ matrix.platform }})
+    name: Build nanofish (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -76,28 +76,8 @@ jobs:
         include:
           - platform: linux/amd64
             runner: ubuntu-latest
-            image: bot
-            context: .
-            dockerfile: Dockerfile
-            suffix: ""
           - platform: linux/arm64
             runner: ubuntu-24.04-arm
-            image: bot
-            context: .
-            dockerfile: Dockerfile
-            suffix: ""
-          - platform: linux/amd64
-            runner: ubuntu-latest
-            image: app
-            context: ./app
-            dockerfile: app/Dockerfile
-            suffix: "-app"
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-            image: app
-            context: ./app
-            dockerfile: app/Dockerfile
-            suffix: "-app"
 
     steps:
       - name: Prepare
@@ -105,7 +85,7 @@ jobs:
           platform=${{ matrix.platform }}
           echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
           base="${{ env.REGISTRY }}/$(echo '${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')"
-          echo "IMAGE=${base}${{ matrix.suffix }}" >> "$GITHUB_ENV"
+          echo "IMAGE=${base}" >> "$GITHUB_ENV"
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -136,22 +116,20 @@ jobs:
         id: build
         uses: docker/build-push-action@v6
         with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile }}
+          context: .
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=build-${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
-          cache-to: type=gha,mode=max,scope=build-${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
+          cache-from: type=gha,scope=build-${{ env.PLATFORM_PAIR }}
+          cache-to: type=gha,mode=max,scope=build-${{ env.PLATFORM_PAIR }}
 
       - name: Smoke test the exact platform image before tagging
         env:
           IMAGE_REF: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
-          if [ "${{ matrix.image }}" = bot ]; then
-            docker run --rm -i --env-file .env.example \
-              -v "$PWD/config.example.yaml:/app/config.yaml:ro" "$IMAGE_REF" python - <<'PY'
+          docker run --rm -i --env-file .env.example \
+            -v "$PWD/config.example.yaml:/app/config.yaml:ro" "$IMAGE_REF" python - <<'PY'
           import asyncio
           from pathlib import Path
           import nonebot
@@ -165,16 +143,14 @@ jobs:
 
           asyncio.run(smoke())
           PY
-          else
-            id=$(docker run -d -p 127.0.0.1:3000:3000 "$IMAGE_REF")
-            trap 'docker logs "$id"; docker rm -f "$id"' EXIT
-            curl -fsS --retry 6 --retry-connrefused --max-time 35 http://127.0.0.1:3000/healthz
-            curl -fsS --max-time 35 -o /tmp/chat.jpg \
-              -H 'Content-Type: application/json' \
-              --data '{"messages":[{"role":"assistant","content":[{"type":"text","text":"smoke"}]}]}' \
-              http://127.0.0.1:3000/api/render/chat
-            test "$(file -b --mime-type /tmp/chat.jpg)" = image/jpeg
-          fi
+          id=$(docker run -d -p 127.0.0.1:3000:3000 "$IMAGE_REF" renderer)
+          trap 'docker logs "$id"; docker rm -f "$id"' EXIT
+          curl -fsS --retry 6 --retry-connrefused --max-time 35 http://127.0.0.1:3000/healthz
+          curl -fsS --max-time 35 -o /tmp/chat.jpg \
+            -H 'Content-Type: application/json' \
+            --data '{"messages":[{"role":"assistant","content":[{"type":"text","text":"smoke"}]}]}' \
+            http://127.0.0.1:3000/api/render/chat
+          test "$(file -b --mime-type /tmp/chat.jpg)" = image/jpeg
 
       - name: Export digest
         run: |
@@ -185,38 +161,30 @@ jobs:
       - name: Upload digest
         uses: actions/upload-artifact@v4
         with:
-          name: digests-${{ matrix.image }}-${{ env.PLATFORM_PAIR }}
+          name: digests-${{ env.PLATFORM_PAIR }}
           path: /tmp/digests/*
           if-no-files-found: error
           retention-days: 1
 
   merge:
-    name: Merge ${{ matrix.image }} multi-arch
+    name: Publish multi-arch nanofish
     runs-on: ubuntu-latest
     needs: build
     permissions:
       contents: read
       packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - image: bot
-            suffix: ""
-          - image: app
-            suffix: "-app"
 
     steps:
       - name: Prepare image name
         run: |
           base="${{ env.REGISTRY }}/$(echo '${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')"
-          echo "IMAGE=${base}${{ matrix.suffix }}" >> "$GITHUB_ENV"
+          echo "IMAGE=${base}" >> "$GITHUB_ENV"
 
       - name: Download digests
         uses: actions/download-artifact@v4
         with:
           path: /tmp/digests
-          pattern: digests-${{ matrix.image }}-*
+          pattern: digests-*
           merge-multiple: true
 
       - name: Set up Docker Buildx
@@ -253,8 +221,8 @@ jobs:
             [ -f "$digest" ] || continue
             sources+=("${IMAGE}@sha256:${digest}")
           done
-          if [ ${#sources[@]} -eq 0 ]; then
-            echo "No digests found in /tmp/digests" >&2
+          if [ ${#sources[@]} -ne 2 ]; then
+            echo "Expected one tested digest per platform" >&2
             ls -la >&2
             exit 1
           fi

@@ -165,13 +165,20 @@ docker compose --env-file .env.prod pull
 docker compose --env-file .env.prod up -d
 ```
 
-生产使用 GHCR 的两个配套镜像，`NANOFISH_VERSION` 填发布版本号（不含 `v`）或 `sha-` 加完整提交哈希；回滚时一起切换。使用 fork 时设置 `NANOFISH_IMAGE`（不带 `-app` 和标签）。Bot 以 UID 10001 运行，确保它可读取 `config.yaml` 且能写入自定义挂载的数据库和附件目录。Bot 固定为单 worker，`WEB_CONCURRENCY` 不得设为其他值。默认只在宿主机回环地址发布 Bot 端口，跨主机反向 WS 需配置 `BOT_BIND_IP` 和 OneBot 访问令牌。
+生产只发布一个多架构镜像。Compose 用 `bot`（默认）和 `renderer` 命令启动两个独立容器，不再需要 `-app` 镜像。只有 Bot 挂载业务配置、数据和缓存；渲染容器只接收截图和代理设置，可独立重启。`NANOFISH_VERSION` 填发布版本号（不含 `v`）或 `sha-` 加完整提交哈希；使用 fork 时设置 `NANOFISH_IMAGE`（不带标签）。升级和回滚均只需切换一个版本，重新执行 `pull` 和 `up -d`。
+
+Bot 以 UID 10001 运行，确保它可读取 `config.yaml` 且能写入自定义挂载的数据库和附件目录。Bot 固定为单 worker，`WEB_CONCURRENCY` 不得设为其他值。默认只在宿主机回环地址发布 Bot 端口，跨主机反向 WS 需配置 `BOT_BIND_IP` 和 OneBot 访问令牌。
 
 本地开发使用相同配置文件，覆盖为源码构建，并仅在回环地址开放渲染预览。开发和生产用不同的 Compose 项目名以隔离数据卷；同时运行时还需设置不同的 `PORT`：
 
 ```bash
-NANOFISH_VERSION=dev docker compose -p nanofish-dev --env-file .env.prod \
-  -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+export NANOFISH_VERSION=dev
+dev() {
+  docker compose -p nanofish-dev --env-file .env.prod \
+    -f docker-compose.yml -f docker-compose.dev.yml "$@"
+}
+dev build nanofish
+dev up -d
 ```
 
 `docker compose` 会同时启动：
