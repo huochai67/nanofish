@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING
 
 from nonebot import logger
 
+from src.adapters.onebot import reply_to_event
 from src.adapters.render import render_message
 
-from ..utils import reply_to_event
 from .client import (
     HermesAuthError,
     HermesBusyError,

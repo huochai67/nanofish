@@ -3,7 +3,7 @@ from typing import Any
 
 from loguru import logger
 
-from ..utils.http import http_get, http_post
+from src.core.http import http_get, http_post
 
 
 class EhMetaData:

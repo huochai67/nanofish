@@ -3,8 +3,8 @@ from pathlib import Path
 from pydantic import BaseModel
 from pytest import MonkeyPatch
 
-from src import plugin_config
-from src.proxy import (
+from src.core import config as plugin_config
+from src.core.proxy import (
     get_http_proxy_for_url,
     get_http_proxy_from_env,
     should_bypass_proxy,

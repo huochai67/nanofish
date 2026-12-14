@@ -7,7 +7,8 @@ import re
 from nonebot.adapters.onebot.v11 import GroupMessageEvent, MessageEvent
 from nonebot.matcher import Matcher
 
-from ..utils import reply_to_event
+from src.adapters.onebot import reply_to_event
+
 from .registry import quota_commands, registered_commands
 from .roles import Role
 from .service import (

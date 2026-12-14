@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from ..utils import HttpRequestError, http_get
+from src.core.http import HttpRequestError, http_get
+
 from .saucenao import SauceNaoClient
 from .soutubot import SoutubotClient
 
@@ -30,9 +31,9 @@ class ImageSearchClient:
             raise ValueError("消息图片不是有效的图片文件")
         content_length = response.headers.get("content-length")
         limit = self._config.imgsearch_max_file_size
-        if (
-            content_length and int(content_length) > limit
-        ) or len(response.content) > limit:
+        if (content_length and int(content_length) > limit) or len(
+            response.content
+        ) > limit:
             raise ValueError("图片超过大小限制")
         return response.content, content_type
 

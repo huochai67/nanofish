@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import nonebot
 from nonebot.adapters.onebot.v11 import Adapter as OneBotV11Adapter
 
-from src import plugin_config
+from src.core import config as plugin_config
 
 plugin_config._CONFIG_PATH = Path(__file__).parents[1] / "config.example.yaml"
 _storage = TemporaryDirectory(prefix="nanofish-tests-")

@@ -9,7 +9,7 @@ import yt_dlp
 from msgspec import Struct, convert
 from nonebot import logger
 from yt_dlp.utils import DownloadError
-from src.proxy import get_http_proxy_from_env
+from src.core.proxy import get_http_proxy_from_env
 
 from .task import auto_task
 from ..utils import LimitedSizeDict, generate_file_name, valid_cached_file

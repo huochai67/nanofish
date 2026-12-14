@@ -96,7 +96,7 @@ async def render_results(
                 ],
                 "errors": errors,
                 "notes": notes,
-            }
+            },
         )
     except FinishedException:
         raise

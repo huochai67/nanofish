@@ -5,12 +5,12 @@ from nonebot import get_plugin_config, on_command, require
 from nonebot.adapters.onebot.v11 import MessageEvent
 from nonebot.plugin import PluginMetadata
 
+from src.adapters.onebot import reply_to_event
+
 from .config import Config
 
 require("acl")
-require("utils")
 from ..acl import Role, register_command, require_command
-from ..utils import reply_to_event
 
 __plugin_meta__ = PluginMetadata(
     name="jrrp",

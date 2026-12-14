@@ -21,7 +21,7 @@ from src.plugins.imgsearch.soutubot import (
 )
 
 if TYPE_CHECKING:
-    from src.plugins.utils import CloudScraperClient
+    from src.core.cloudscraper import CloudScraperClient
 
 _SETUP_LINE = "第212页 · 评级 safe"
 UPSTREAM_SCORE = 84.27
@@ -221,7 +221,7 @@ def test_soutubot_client_posts_multipart_contract() -> None:
 
 
 def test_soutubot_client_reports_non_json_response() -> None:
-    from src.plugins.utils import HttpRequestError
+    from src.core.http import HttpRequestError
 
     def _raise() -> Any:
         raise ValueError("not json")
@@ -294,7 +294,7 @@ def test_soutubot_results_are_not_filtered_by_the_saucenao_threshold() -> None:
 
 
 def test_imgsearch_reports_source_failure_without_losing_other_results() -> None:
-    from src.plugins.utils import HttpRequestError
+    from src.core.http import HttpRequestError
 
     client = ImageSearchClient(_config())
     client._saucenao.search = AsyncMock(  # type: ignore[method-assign]

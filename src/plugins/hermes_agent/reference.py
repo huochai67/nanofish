@@ -16,7 +16,9 @@ import httpx
 from nonebot import logger
 from nonebot.adapters.onebot.v11 import GroupMessageEvent, Message, MessageSegment
 
-from ..utils import get_replyid, http_client
+from src.adapters.onebot import get_replyid
+from src.core.http import http_client
+
 from .client import normalize_profile
 
 if TYPE_CHECKING:

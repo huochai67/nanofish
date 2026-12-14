@@ -6,7 +6,6 @@ from typing import Any
 from nonebot_plugin_alconna.uniseg import Text
 from pytest import MonkeyPatch
 
-from src.services.renderer import RenderError
 from src.plugins.media_parser import delivery
 from src.plugins.media_parser.delivery import _normalize_image_url, _result_data
 from src.plugins.media_parser.parsers.base import BaseParser
@@ -20,6 +19,7 @@ from src.plugins.media_parser.parsers.data import (
     VideoContent,
 )
 from src.plugins.media_parser.parsers.task import PathTask
+from src.services.renderer import RenderError
 
 
 async def _unused_path() -> Path:

@@ -5,13 +5,23 @@ from nonebot.adapters.onebot.v11 import Bot, MessageEvent, MessageSegment
 from nonebot.adapters.onebot.v11.message import Message
 from nonebot.plugin import PluginMetadata
 
-from src.plugin_config import get_yaml_plugin_config
+from src.core.config import get_yaml_plugin_config
+from src.core.http import HttpRequestError, http_get
 
 from .c2pa_validation import trusted_message
 from .config import Config
 
 require("acl")
-require("utils")
+from src.adapters.onebot import (
+    ProcessingReply,
+    finish_processing_reply,
+    get_first_image,
+    get_image_urls,
+    get_reply,
+    reply_to_event,
+    send_processing_reply,
+)
+
 from ..acl import (
     QuotaDefaults,
     Role,
@@ -19,17 +29,6 @@ from ..acl import (
     consume_quota,
     register_command,
     require_command,
-)
-from ..utils import (
-    HttpRequestError,
-    ProcessingReply,
-    finish_processing_reply,
-    get_first_image,
-    get_image_urls,
-    get_reply,
-    http_get,
-    reply_to_event,
-    send_processing_reply,
 )
 from .c2pa import inspect_image_url
 

@@ -13,7 +13,7 @@ from nonebot.adapters.onebot.v11 import (
 )
 from nonebot.permission import Permission
 
-from src.plugin_config import get_yaml_plugin_config
+from src.core.config import get_yaml_plugin_config
 
 from .config import Config, PluginPolicy
 from .quota import QuotaResult, evaluate_quota

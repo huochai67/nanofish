@@ -8,7 +8,7 @@ from typing import Any, ClassVar
 
 from httpx import AsyncClient, HTTPError
 from nonebot import logger
-from src.proxy import get_http_proxy_for_url
+from src.core.proxy import get_http_proxy_for_url
 
 from ..download import yt_dlp_downloader
 from ..exception import IgnoreException, ParseException

@@ -10,10 +10,7 @@ from nonebot.adapters.onebot.v11 import Bot, GroupMessageEvent, Message, Message
 from nonebot.matcher import Matcher
 from nonebot.params import CommandArg
 
-from src.plugin_config import get_yaml_plugin_config
-
-from ..acl import QuotaDefaults, Role, consume_quota, register_command, require_command
-from ..utils import (
+from src.adapters.onebot import (
     ProcessingReply,
     finish_processing_reply,
     get_plaintext,
@@ -21,10 +18,17 @@ from ..utils import (
     reply_to_event,
     send_processing_reply,
 )
+from src.core.config import get_yaml_plugin_config
+
+from ..acl import QuotaDefaults, Role, consume_quota, register_command, require_command
 from .client import HermesError, normalize_profile, valid_profile
 from .config import Config
 from .presentation import error_message, send_reply
-from .reference import ReferenceContext, collect_current_attachments, lookup_session_reply
+from .reference import (
+    ReferenceContext,
+    collect_current_attachments,
+    lookup_session_reply,
+)
 from .service import AgentService
 from .store import AgentStore
 

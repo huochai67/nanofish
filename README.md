@@ -6,6 +6,9 @@
 
 ```
 src/plugins/     # NoneBot 插件
+src/core/        # 配置、代理和共享 HTTP 客户端
+src/adapters/    # OneBot 消息与图片回复
+src/services/    # 内部截图客户端
 app/             # Next.js 前端（聊天与结果截图页）
 docker/          # 容器启动脚本
 ```
@@ -23,7 +26,6 @@ docker/          # 容器启动脚本
 | `health` | `/health` | 深度健康检查（默认 superuser） |
 | `hermes_agent` | `/agent [@profile] <消息>` 或引用机器人回复后直接发送 | Hermes Agent 会话（结果经 `/chat` 页面截图回传，失败回退文本）；引用机器人回复可续聊，引用其他消息/文件作为上下文，SQLite 记录 QQ 消息与会话关系 |
 | `media_parser` | 自动解析支持平台链接、`/bm` | 前端主题卡片预览与媒体回传；支持 YouTube Music、Spotify、网易云音乐、QQ 音乐，受授权、登录、地区或 DRM 限制的歌曲仅返回卡片（受 ACL 范围和角色限制；初始关闭 YouTube/TikTok/Twitter） |
-| `utils` | — | 共享消息解析工具 |
 
 `/draw` 的 `@模型` 选择 `image_models` 中的档案；省略时使用 `image_default_model`。回复消息和当前消息中的图片会作为参考图（最多 16 张），通过 OpenAI 兼容 Images API（`size` / `response_format`）生成或编辑图片；每个档案可通过 `capabilities`（`text_to_image` / `image_to_image`）声明支持的模式。
 

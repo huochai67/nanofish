@@ -8,10 +8,10 @@ from nonebot.matcher import Matcher
 from nonebot.params import CommandArg
 from nonebot.plugin import PluginMetadata
 
-require("nonebot_plugin_localstore")
-require("utils")
+from src.adapters.onebot import reply_to_event
 
-from ..utils import reply_to_event
+require("nonebot_plugin_localstore")
+
 from . import commands as auth_cmds
 from .config import Config
 from .registry import QuotaDefaults, register_command, registered_commands

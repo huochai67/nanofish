@@ -4,10 +4,18 @@ from nonebot.exception import FinishedException
 from nonebot.params import CommandArg
 from nonebot.plugin import PluginMetadata
 
-from src.plugin_config import get_yaml_plugin_config
+from src.core.config import get_yaml_plugin_config
 
 require("acl")
-require("utils")
+from src.adapters.onebot import (
+    finish_processing_reply,
+    get_image_urls,
+    get_plaintext,
+    get_reply,
+    reply_to_event,
+    send_processing_reply,
+)
+
 from ..acl import (
     QuotaDefaults,
     Role,
@@ -15,14 +23,6 @@ from ..acl import (
     consume_quota,
     register_command,
     require_command,
-)
-from ..utils import (
-    finish_processing_reply,
-    get_image_urls,
-    get_plaintext,
-    get_reply,
-    reply_to_event,
-    send_processing_reply,
 )
 from .config import Config, ImageModelConfig
 from .images import (

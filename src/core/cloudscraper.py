@@ -7,10 +7,9 @@ from typing import Any
 import httpx
 from nonebot import get_plugin_config, logger
 
-from src.proxy import get_http_proxy_for_url
-
-from .config import Config
 from .http import HttpRequestError, http_error_message, log_http_trace
+from .network import Config
+from .proxy import get_http_proxy_for_url
 
 
 class CloudScraperClient:

@@ -4,15 +4,8 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import httpx
 from nonebot import get_plugin_config, logger
 
-from src.proxy import (
-    configure_proxy_environment as _configure_proxy_environment,
-)
-from src.proxy import (
-    get_http_proxy_for_url,
-    get_http_proxy_from_env,
-)
-
-from .config import Config
+from .network import Config
+from .proxy import get_http_proxy_for_url, get_http_proxy_from_env
 
 _SENSITIVE_HEADERS = {
     "authorization",
@@ -110,16 +103,6 @@ def _config() -> Config:
     return get_plugin_config(Config)
 
 
-def get_http_proxy() -> str | None:
-    """Return the shared proxy configured through any supported environment name."""
-    return get_http_proxy_from_env()
-
-
-def configure_proxy_environment() -> None:
-    """Expose the configured proxy to SDKs that create their own HTTP clients."""
-    _configure_proxy_environment()
-
-
 def http_client(
     *,
     url: str | None = None,
@@ -138,7 +121,7 @@ def http_client(
         proxy=(
             get_http_proxy_for_url(url, proxy)
             if url
-            else get_http_proxy()
+            else get_http_proxy_from_env()
             if proxy is None
             else proxy
         ),

@@ -6,7 +6,6 @@ from nonebot.plugin import PluginMetadata
 from .config import Config
 
 require("acl")
-require("utils")
 
 from . import handlers  # noqa: F401 - register matchers after their dependencies
 

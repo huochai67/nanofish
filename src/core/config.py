@@ -9,7 +9,7 @@ from typing import TypeVar
 import yaml
 from pydantic import BaseModel
 
-from src.proxy import get_http_proxy_from_env
+from .proxy import get_http_proxy_from_env
 
 _CONFIG_PATH = Path("config.yaml")
 ConfigModel = TypeVar("ConfigModel", bound=BaseModel)

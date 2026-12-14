@@ -11,13 +11,21 @@ from nonebot.params import CommandArg
 from nonebot.plugin import PluginMetadata
 
 from src.adapters.render import render_message
-from src.plugin_config import get_yaml_plugin_config
+from src.core.config import get_yaml_plugin_config
+from src.core.http import HttpRequestError, http_get
 
 from .config import Config
 from .ehapi import EhAPI, EhMetaData
 
 require("acl")
-require("utils")
+from src.adapters.onebot import (
+    finish_processing_reply,
+    get_plaintext,
+    get_reply,
+    reply_to_event,
+    send_processing_reply,
+)
+
 from ..acl import (
     QuotaDefaults,
     Role,
@@ -25,15 +33,6 @@ from ..acl import (
     consume_quota,
     register_command,
     require_command,
-)
-from ..utils import (
-    HttpRequestError,
-    finish_processing_reply,
-    get_plaintext,
-    get_reply,
-    http_get,
-    reply_to_event,
-    send_processing_reply,
 )
 
 __plugin_meta__ = PluginMetadata(

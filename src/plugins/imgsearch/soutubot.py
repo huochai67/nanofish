@@ -17,7 +17,9 @@ from typing import TYPE_CHECKING, Any
 
 from nonebot import logger
 
-from ..utils import CloudScraperClient, HttpRequestError
+from src.core.cloudscraper import CloudScraperClient
+from src.core.http import HttpRequestError
+
 from .models import (
     SearchResult,
     SourceOutcome,

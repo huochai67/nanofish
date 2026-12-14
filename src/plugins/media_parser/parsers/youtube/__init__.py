@@ -5,7 +5,7 @@ from typing import ClassVar
 import httpx
 from nonebot import logger
 
-from src.proxy import get_http_proxy_for_url
+from src.core.proxy import get_http_proxy_for_url
 from ..base import Platform, BaseParser, PlatformEnum, handle, pconfig
 from ..cookie import save_cookies_with_netscape
 from ...download import yt_dlp_downloader

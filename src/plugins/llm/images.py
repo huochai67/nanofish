@@ -14,23 +14,17 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import httpx
-from nonebot import logger, require
+from nonebot import logger
 from nonebot.adapters.onebot.v11.message import Message
 from openai import APIStatusError, APITimeoutError, AsyncOpenAI, OpenAIError
 
-from src.proxy import get_http_proxy_for_url
+from src.core.http import HttpRequestError, http_get, request_error_message
+from src.core.proxy import get_http_proxy_for_url
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from .config import ImageModelConfig
-
-require("utils")
-from ..utils import (  # noqa: I001  # runtime import must follow require()
-    HttpRequestError,
-    http_get,
-    request_error_message,
-)
 
 
 MAX_REFERENCE_IMAGES = 16

@@ -7,22 +7,16 @@ from nonebot.adapters.onebot.v11 import Bot, MessageEvent
 from nonebot.exception import FinishedException
 from nonebot.plugin import PluginMetadata
 
-from src.plugin_config import get_yaml_plugin_config
+from src.adapters.onebot import finish_processing_reply, send_processing_reply
+from src.core.config import get_yaml_plugin_config
+from src.core.http import http_error_message, log_http_trace, request_error_message
+from src.core.network import Config as NetworkConfig
 from src.services.renderer import RendererConfig
 
 from .config import Config
 
 require("acl")
-require("utils")
 from ..acl import Role, register_command, require_command
-from ..utils import (
-    finish_processing_reply,
-    get_globalconfig,
-    http_error_message,
-    log_http_trace,
-    request_error_message,
-    send_processing_reply,
-)
 
 __plugin_meta__ = PluginMetadata(
     name="health",
@@ -33,6 +27,7 @@ __plugin_meta__ = PluginMetadata(
 
 config: Config = get_yaml_plugin_config(Config, "health")
 app_config = get_plugin_config(RendererConfig)
+network_config = get_plugin_config(NetworkConfig)
 
 register_command("health", default_role=Role.SUPERUSER)
 health = on_command(
@@ -81,7 +76,7 @@ async def check_frontend() -> CheckResult:
             trust_env=False, timeout=config.health_http_timeout
         ) as http:
             response = await http.get(f"{base}/healthz")
-        if get_globalconfig().http_trace:
+        if network_config.http_trace:
             log_http_trace("health", response)
         return CheckResult(
             "截图服务",
@@ -144,7 +139,7 @@ async def check_eh_tags() -> CheckResult:
             trust_env=False, timeout=config.health_http_timeout
         ) as http:
             response = await http.get(url)
-        if get_globalconfig().http_trace:
+        if network_config.http_trace:
             log_http_trace("health", response)
         if not response.is_success:
             return CheckResult(

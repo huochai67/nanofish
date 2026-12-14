@@ -2,7 +2,7 @@ from pydantic import AliasChoices, BaseModel, Field
 
 
 class Config(BaseModel):
-    """Plugin Config Here"""
+    """Shared HTTP and FlareSolverr settings."""
 
     proxy: str | None = Field(
         default=None,

@@ -16,7 +16,7 @@ from rich.progress import (
     TextColumn,
     DownloadColumn,
 )
-from src.proxy import get_http_proxy_from_env
+from src.core.proxy import get_http_proxy_from_env
 
 from .task import auto_task
 from ..utils import (

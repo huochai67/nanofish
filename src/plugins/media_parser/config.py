@@ -4,7 +4,7 @@ from bilibili_api.video import VideoCodecs, VideoQuality
 from nonebot import get_driver, require
 from pydantic import BaseModel
 
-from src.plugin_config import get_yaml_plugin_config
+from src.core.config import get_yaml_plugin_config
 
 from .constants import PlatformEnum
 

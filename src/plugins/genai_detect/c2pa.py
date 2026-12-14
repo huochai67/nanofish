@@ -10,7 +10,8 @@ from urllib.parse import urlsplit
 
 from nonebot import logger
 
-from ..utils import HttpRequestError, http_get
+from src.core.http import HttpRequestError, http_get
+
 from .c2pa_validation import (
     C2paResult,
     C2paStatus,

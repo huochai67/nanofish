@@ -4,8 +4,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..utils import HttpRequestError, http_post
-from .models import SearchResult, SourceOutcome, first_text, image_filename, number_value
+from src.core.http import HttpRequestError, http_post
+
+from .models import (
+    SearchResult,
+    SourceOutcome,
+    first_text,
+    image_filename,
+    number_value,
+)
 
 if TYPE_CHECKING:
     from .config import Config

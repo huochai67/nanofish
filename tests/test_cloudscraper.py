@@ -6,9 +6,9 @@ import httpx
 import pytest
 from pytest import MonkeyPatch
 
-from src.plugins.utils.cloudscraper import CloudScraperClient
-from src.plugins.utils.config import Config
-from src.plugins.utils.http import HttpRequestError
+from src.core.cloudscraper import CloudScraperClient
+from src.core.http import HttpRequestError
+from src.core.network import Config
 
 _HTTP_OK = 200
 
@@ -49,7 +49,7 @@ def _configure_direct_client(monkeypatch: MonkeyPatch, *, status_code: int) -> N
     _RecordingAsyncClient.requests = []
     _RecordingAsyncClient.status_code = status_code
     monkeypatch.setattr(
-        "src.plugins.utils.cloudscraper.httpx.AsyncClient",
+        "src.core.cloudscraper.httpx.AsyncClient",
         _RecordingAsyncClient,
     )
 
