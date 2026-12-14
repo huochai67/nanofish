@@ -113,6 +113,9 @@ celerybeat.pid
 .env.*
 !.env.example
 config.yaml
+/data/
+/cache/
+/nanofish-backup*/
 .venv
 env/
 venv/

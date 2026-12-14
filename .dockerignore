@@ -9,6 +9,9 @@
 .env.*
 !.env.example
 config.yaml
+data/
+cache/
+nanofish-backup*/
 .dockerignore
 Dockerfile
 docker-compose.yml

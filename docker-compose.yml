@@ -24,8 +24,13 @@ services:
       - .env.prod
     volumes:
       - ./config.yaml:/app/config.yaml:ro
+      - bot-data:/data
+      - bot-cache:/cache
     environment:
       ENVIRONMENT: prod
+      LOCALSTORE_DATA_DIR: /data
+      LOCALSTORE_CACHE_DIR: /cache
+      APP_DEBUG_PAYLOAD_DIR: /cache/app-debug
       HOST: *config-host
       PORT: *config-port
       # Reach Next.js on the compose network (overrides .env.prod if set)
@@ -40,3 +45,7 @@ services:
     environment:
       LOG_LEVEL: info
     restart: always
+
+volumes:
+  bot-data:
+  bot-cache:

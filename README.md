@@ -131,6 +131,30 @@ pnpm dev   # 默认 http://localhost:3000
 
 ### 3. Docker
 
+#### 旧容器升级前：先导出数据
+
+Compose 将 localstore 数据和缓存分别放入 `bot-data:/data`、`bot-cache:/cache`。备份 `/data` 时先停 Bot，保留 SQLite 的 WAL 等伴随文件。不要用 `docker compose down -v` 更新服务。
+
+旧版默认数据在容器可写层。**在重建或删除旧容器之前**，在原 Compose 项目目录执行：
+
+```bash
+old=$(docker compose ps -q nanofish)
+docker compose stop nanofish
+mkdir -m 700 nanofish-backup && docker cp "$old:/root/.local/share/nonebot2/." nanofish-backup/
+```
+
+确认备份包含已有的 `acl/`、`hermes_agent/` 等数据。若配置了自定义 localstore 目录、`agent_db_path` 或附件目录，另行复制实际路径并调整挂载。使用新版 Compose 和镜像，保持原项目名，在首次启动前将备份导入**空**数据卷：
+
+```bash
+docker compose run --rm --no-deps --user root \
+  -v "$PWD/nanofish-backup:/backup:ro" nanofish sh -ec '
+    test -z "$(ls -A /data)"
+    cp -a /backup/. /data/
+    chown -R 10001:10001 /data'
+```
+
+#### 新部署与日常更新
+
 ```bash
 cp .env.example .env.prod
 cp config.example.yaml config.yaml
