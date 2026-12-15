@@ -75,6 +75,10 @@ docker/          # 容器启动脚本
 /auth group enable|disable|reset [群号]
 ```
 
+### B 站媒体下载
+
+视频解析和 `/bm` 优先使用 B 站为同一条流返回的 `bilivideo.com` 地址。连接失败或内容不完整时，音视频分别尝试其余地址，最后回退到原始边缘节点。候选耗尽后，临时错误才触发解析队列重试；超过大小限制直接跳过。
+
 ### 反向搜图（`/imgsearch`）
 
 回复图片或附图后发送 `/imgsearch`，并行查询 SauceNAO 与 [soutubot.moe](https://soutubot.moe)（搜图Bot酱），结果合并后按相似度排序，经 `/imgsearch` 前端页截图回传。

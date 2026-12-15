@@ -1,6 +1,7 @@
 import asyncio
 from re import Match
 from typing import ClassVar
+from urllib.parse import urlsplit
 
 from httpx import AsyncClient, HTTPError
 from msgspec import convert
@@ -27,6 +28,23 @@ select_client("curl_cffi")
 # 模拟浏览器，第二参数数值参考 curl_cffi 文档
 # https://curl-cffi.readthedocs.io/en/latest/impersonate.html
 request_settings.set("impersonate", "chrome131")
+
+
+def _stream_urls(primary: str, backups: list[str] | None) -> tuple[str, ...]:
+    """按主机名稳定排序，保留同一流的完整签名 URL。"""
+    urls = dict.fromkeys((primary, *(backups or ())))
+    preferred, others = [], []
+    for url in urls:
+        if not url:
+            continue
+        host = urlsplit(url).hostname or ""
+        if host == "bilivideo.com" or host.endswith(".bilivideo.com"):
+            preferred.append(url)
+        else:
+            others.append(url)
+    if not preferred and not others:
+        raise DownloadException("未找到可下载的媒体地址")
+    return (*preferred, *others)
 
 
 class BilibiliParser(BaseParser):
@@ -134,17 +152,19 @@ class BilibiliParser(BaseParser):
             if page_info.duration > pconfig.duration_maximum:
                 logger.warning(f"视频时长 {page_info.duration} 秒, 超过 {pconfig.duration_maximum} 秒, 取消下载")
                 raise IgnoreException
-            v_url, a_url = await self.extract_download_urls(video=video, page_index=page_info.index)
-            if a_url is not None:
+            video_urls, audio_urls = await self.extract_download_urls(
+                video=video, page_index=page_info.index
+            )
+            if audio_urls is not None:
                 path = await self.downloader.download_av_and_merge(
-                    v_url,
-                    a_url,
+                    video_urls,
+                    audio_urls,
                     output_path=output_path,
                     ext_headers=self.headers,
                 )
             else:
                 path = await self.downloader.download_video(
-                    v_url,
+                    video_urls,
                     video_name=output_path.name,
                     ext_headers=self.headers,
                 )
@@ -343,8 +363,8 @@ class BilibiliParser(BaseParser):
         bvid: str | None = None,
         avid: int | None = None,
         page_index: int = 0,
-    ) -> tuple[str, str | None]:
-        """解析视频下载链接"""
+    ) -> tuple[tuple[str, ...], tuple[str, ...] | None]:
+        """返回选定视频和音频流各自的有序下载地址。"""
 
         from bilibili_api.video import (
             AudioStreamDownloadURL,
@@ -369,11 +389,12 @@ class BilibiliParser(BaseParser):
             raise DownloadException("未找到可下载的视频流")
         logger.debug(f"视频流质量: {video_stream.video_quality.name}, 编码: {video_stream.video_codecs}")
 
+        video_urls = _stream_urls(video_stream.url, video_stream.backup_url)
         audio_stream = streams[1]
         if not isinstance(audio_stream, AudioStreamDownloadURL):
-            return video_stream.url, None
+            return video_urls, None
         logger.debug(f"音频流质量: {audio_stream.audio_quality.name}")
-        return video_stream.url, audio_stream.url
+        return video_urls, _stream_urls(audio_stream.url, audio_stream.backup_url)
 
     async def _init_credential(self):
         """Initialize credentials solely from PARSER_BILI_CK."""

@@ -146,6 +146,15 @@ async def parser_handler(
     await _send_messages(prepared.messages)
 
 
+async def _download_bm(parser: BilibiliParser, bvid: str, page_idx: int) -> Path:
+    _, audio_urls = await parser.extract_download_urls(bvid=bvid, page_index=page_idx)
+    if not audio_urls:
+        raise TipException("未找到可下载的音频")
+    return await parser.downloader.download_audio(
+        audio_urls, audio_name=f"{bvid}-{page_idx}.mp3", ext_headers=parser.headers
+    )
+
+
 @on_command("bm", permission=_parser_permission, priority=3, block=True).handle()
 @UniHelper.with_processing_reply
 async def _(message: Message = CommandArg()):
@@ -159,16 +168,10 @@ async def _(message: Message = CommandArg()):
 
     parser = get_parser_by_type(BilibiliParser)
 
-    async def download() -> Path:
-        _, audio_url = await parser.extract_download_urls(bvid=bvid, page_index=page_idx)
-        if not audio_url:
-            raise TipException("未找到可下载的音频")
-        return await parser.downloader.download_audio(
-            audio_url, audio_name=f"{bvid}-{page_idx}.mp3", ext_headers=parser.headers
-        )
-
     key = f"bm:{bvid}:{page_idx}"
-    audio_path = await parser_queue.submit(download, label=key, dedupe_key=key)
+    audio_path = await parser_queue.submit(
+        lambda: _download_bm(parser, bvid, page_idx), label=key, dedupe_key=key
+    )
     await _send_audio(audio_path)
 
 

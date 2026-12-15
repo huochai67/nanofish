@@ -4,7 +4,7 @@ from pathlib import Path
 from uuid import uuid4
 from functools import partial
 from contextlib import contextmanager
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 import aiofiles
@@ -34,6 +34,13 @@ from ..exception import (
     describe_error,
     is_retryable,
 )
+
+
+DownloadSource = str | tuple[str, ...]
+
+
+def _first_url(source: DownloadSource) -> str:
+    return source if isinstance(source, str) else source[0]
 
 
 class StreamDownloader:
@@ -100,16 +107,16 @@ class StreamDownloader:
         try:
             content_length = int(raw)
         except ValueError:
-            logger.warning(f"媒体 url: {response.url}, Content-Length 非法: {raw!r}")
+            logger.warning(f"媒体 Content-Length 非法: {raw!r}")
             raise DownloadException("媒体大小信息无效")
 
         if content_length <= 0:
-            logger.warning(f"媒体 url: {response.url}, 大小为 {content_length}, 取消下载")
+            logger.warning(f"媒体大小为 {content_length}, 取消下载")
             raise DownloadException("媒体大小信息无效")
 
         if content_length / 1024 / 1024 > pconfig.max_size:
             logger.warning(
-                f"媒体 url: {response.url} 大小 {content_length / 1024 / 1024:.2f} MB, "
+                f"媒体大小 {content_length / 1024 / 1024:.2f} MB, "
                 f"超过 {pconfig.max_size} MB, 取消下载"
             )
             raise IgnoreException
@@ -199,9 +206,48 @@ class StreamDownloader:
 
         return file_path
 
+    async def _download_from_sources(
+        self,
+        source: DownloadSource,
+        file_path: Path,
+        headers: dict[str, str],
+        chunk_size: int,
+    ) -> None:
+        urls = (source,) if isinstance(source, str) else source
+        for index, url in enumerate(urls, 1):
+            try:
+                await self._download_file_with_httpx(
+                    url, file_path=file_path, headers=headers, chunk_size=chunk_size
+                )
+                return
+            except (httpx.HTTPError, DownloadException) as error:
+                logger.warning(
+                    "媒体下载失败 (httpx) {}/{} host={} {}",
+                    index, len(urls), urlsplit(url).hostname, type(error).__name__,
+                )
+                # 先换 CDN，再对最后一个地址保留原有的客户端回退。
+                if index < len(urls):
+                    continue
+                if isinstance(error, DownloadException):
+                    raise
+            try:
+                await self._download_file_with_curl_cffi(
+                    url, file_path=file_path, headers=headers
+                )
+                return
+            except curl_cffi.CurlError as error:
+                logger.warning(
+                    "媒体下载失败 (curl_cffi) host={} {}",
+                    urlsplit(url).hostname, type(error).__name__,
+                )
+                raise DownloadException(
+                    f"媒体下载失败：{describe_error(error)}",
+                    retryable=is_retryable(error),
+                ) from error
+
     async def _download_file(
         self,
-        url: str,
+        url: DownloadSource,
         *,
         file_name: str | None = None,
         ext_headers: dict[str, str] | None = None,
@@ -209,7 +255,7 @@ class StreamDownloader:
     ) -> Path:
         """download file by url with fallback"""
         if not file_name:
-            file_name = generate_file_name(url)
+            file_name = generate_file_name(_first_url(url))
         file_path = self.cache_dir / file_name
 
         if await self._cached_file(file_path):
@@ -224,27 +270,8 @@ class StreamDownloader:
                 return file_path
 
             try:
-                try:
-                    await self._download_file_with_httpx(
-                        url,
-                        file_path=temp_path,
-                        headers=headers,
-                        chunk_size=chunk_size,
-                    )
-                except httpx.HTTPError:
-                    logger.opt(exception=True).warning(f"下载失败(httpx) | url: {url}")
-                    await self._download_file_with_curl_cffi(
-                        url,
-                        file_path=temp_path,
-                        headers=headers,
-                    )
+                await self._download_from_sources(url, temp_path, headers, chunk_size)
                 temp_path.replace(file_path)
-            except curl_cffi.CurlError as error:
-                logger.opt(exception=True).warning(f"下载失败(curl_cffi) | url: {url}")
-                raise DownloadException(
-                    f"媒体下载失败：{describe_error(error)}",
-                    retryable=is_retryable(error),
-                ) from error
             finally:
                 await safe_unlink(temp_path)
 
@@ -253,14 +280,14 @@ class StreamDownloader:
     @auto_task
     async def download_video(
         self,
-        url: str,
+        url: DownloadSource,
         *,
         video_name: str | None = None,
         ext_headers: dict[str, str] | None = None,
     ) -> Path:
         """download video file by url with stream"""
         if video_name is None:
-            video_name = generate_file_name(url, ".mp4")
+            video_name = generate_file_name(_first_url(url), ".mp4")
 
         return await self._download_file(
             url,
@@ -272,14 +299,14 @@ class StreamDownloader:
     @auto_task
     async def download_audio(
         self,
-        url: str,
+        url: DownloadSource,
         *,
         audio_name: str | None = None,
         ext_headers: dict[str, str] | None = None,
     ) -> Path:
         """download audio file by url with stream"""
         if audio_name is None:
-            audio_name = generate_file_name(url, ".mp3")
+            audio_name = generate_file_name(_first_url(url), ".mp3")
 
         return await self._download_file(
             url,
@@ -308,8 +335,8 @@ class StreamDownloader:
     @auto_task
     async def download_av_and_merge(
         self,
-        v_url: str,
-        a_url: str,
+        v_url: DownloadSource,
+        a_url: DownloadSource,
         *,
         output_path: Path,
         ext_headers: dict[str, str] | None = None,
@@ -320,8 +347,8 @@ class StreamDownloader:
 
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         temp_path = self._temporary_path(output_path)
-        v_path = self.cache_dir / generate_file_name(v_url)
-        a_path = self.cache_dir / generate_file_name(a_url)
+        v_path = self.cache_dir / generate_file_name(_first_url(v_url))
+        a_path = self.cache_dir / generate_file_name(_first_url(a_url))
 
         async with self._get_target_lock(output_path):
             if await self._cached_file(output_path):
