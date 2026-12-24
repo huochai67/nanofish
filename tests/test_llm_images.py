@@ -248,6 +248,7 @@ def test_selected_profile_isolates_generation_client(
     assert client.kwargs["api_key"] == profile.api_key
     assert client.kwargs["base_url"] == profile.api_base
     assert client.kwargs["timeout"] == profile.timeout
+    assert client.kwargs["max_retries"] == 0
     proxy_for_url.assert_called_once_with(profile.api_base)
     client.images.generate.assert_awaited_once_with(
         model=profile.model,
@@ -294,6 +295,7 @@ def test_image_edit_downloads_reference_and_result_with_profile_timeout(
         call("https://cdn.example/result.png", timeout=profile.timeout),
     ]
     client = _RecordingClient.instances[0]
+    assert client.kwargs["max_retries"] == 0
     client.images.edit.assert_awaited_once_with(
         model=profile.model,
         image=("reference.png", b"reference", "image/png"),

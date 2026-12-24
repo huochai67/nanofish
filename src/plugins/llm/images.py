@@ -47,6 +47,7 @@ def _openai_client(profile: ImageModelConfig) -> AsyncOpenAI:
         api_key=profile.api_key,
         base_url=profile.api_base,
         timeout=profile.timeout,
+        max_retries=0,
         http_client=http_client,
     )
 
